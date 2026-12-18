@@ -1,4 +1,4 @@
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 const MAIN_EXAMPLES: &str = "\
 Examples:
@@ -33,7 +33,7 @@ pub struct Global {
     /// API host (or APPMETRICA_HOST, or host in config.toml)
     #[arg(long, global = true, value_name = "URL")]
     pub host: Option<String>,
-    /// Suppress footer and warnings
+    /// Suppress footer and warnings (sampling and truncation warnings stay)
     #[arg(short, long, global = true)]
     pub quiet: bool,
 }
@@ -81,6 +81,23 @@ Examples:
 Examples:
   appmetrica-cli-rs certs --app 1234567")]
     Certs,
+    /// Table of metrics by dimensions (GET /stat/v1/data)
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs report --app 1234567 -m ym:ce:allEvents,ym:ce:devices -d ym:ce:eventLabel,ym:ce:appVersionDetails -f \"ym:ce:eventLabel=@'Video_'\" --from 2026-12-09 --to today --accuracy full --limit 50
+  appmetrica-cli-rs report --app 1234567 -m ym:cr:crashes,ym:cr:crashDevices -d ym:cr:crashGroupName -f \"ym:cr:operatingSystemInfo=='ios' AND ym:cr:appVersion=='2.4.0'\" --sort -ym:cr:crashes --accuracy full")]
+    Report(ReportArgs),
+    /// Metrics over time, one column or row group per series (GET /stat/v1/data/bytime)
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs series --app 1234567 -m ym:ce:allEvents -d ym:ce:eventLabel,ym:ce:operatingSystemInfo -f \"ym:ce:eventLabel=.('Ad_Impression','Ad_Loaded')\" --group day --top 6 --accuracy full")]
+    Series(SeriesArgs),
+    /// One level of a dimension tree (GET /stat/v1/data/drilldown)
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs drill --app 1234567 -m ym:ce:allEvents -d ym:ce:eventLabel,ym:ce:paramsLevel1
+  appmetrica-cli-rs drill --app 1234567 -m ym:ce:allEvents -d ym:ce:eventLabel,ym:ce:paramsLevel1 --parent-id '[\"Purchase_\"]'")]
+    Drill(DrillArgs),
     /// Logs API commands
     #[command(after_help = "\
 Examples:
@@ -97,6 +114,108 @@ Examples:
   appmetrica-cli-rs get /v1/traffic/sources/events --param appId=1234567
   appmetrica-cli-rs get /stat/v1/data --param ids=1234567 --param metrics=ym:ce:allEvents --param date1=7daysAgo")]
     Get(GetArgs),
+}
+
+/// Options shared by `report`, `series` and `drill`; absent options are not sent.
+#[derive(Args)]
+pub struct QueryArgs {
+    /// Metric ids, comma-separated (e.g. ym:ce:allEvents,ym:ce:devices)
+    #[arg(
+        short,
+        long,
+        value_name = "IDS",
+        value_delimiter = ',',
+        required = true
+    )]
+    pub metrics: Vec<String>,
+    /// Dimension ids, comma-separated (e.g. ym:ce:eventLabel)
+    #[arg(short, long, value_name = "IDS", value_delimiter = ',')]
+    pub dimensions: Vec<String>,
+    /// Filter expression, sent verbatim (e.g. "ym:ce:eventLabel=@'Video_'")
+    #[arg(short, long, value_name = "EXPR")]
+    pub filters: Option<String>,
+    /// First day: YYYY-MM-DD, today, yesterday or NdaysAgo
+    #[arg(long, default_value = "7daysAgo", value_name = "DATE")]
+    pub from: String,
+    /// Last day: YYYY-MM-DD, today, yesterday or NdaysAgo
+    #[arg(long, default_value = "yesterday", value_name = "DATE")]
+    pub to: String,
+    /// Sampling accuracy, e.g. full
+    #[arg(long, value_name = "VALUE")]
+    pub accuracy: Option<String>,
+    /// Time zone, e.g. +03:00
+    #[arg(long, value_name = "TZ")]
+    pub timezone: Option<String>,
+    /// Include rows whose dimension value is undefined
+    #[arg(long)]
+    pub include_undefined: bool,
+    /// Language of dimension names, e.g. en or ru
+    #[arg(long, value_name = "LANG")]
+    pub lang: Option<String>,
+}
+
+#[derive(Args)]
+pub struct PageArgs {
+    /// Sort by this id; a leading `-` sorts descending (e.g. -ym:ce:allEvents)
+    #[arg(long, value_name = "ID", allow_hyphen_values = true)]
+    pub sort: Option<String>,
+    /// Most rows to return
+    #[arg(long, default_value_t = 100, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    pub limit: u32,
+    /// First row to return, 1-based (sent only when given)
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    pub offset: Option<u32>,
+}
+
+#[derive(Args)]
+pub struct ReportArgs {
+    #[command(flatten)]
+    pub query: QueryArgs,
+    #[command(flatten)]
+    pub page: PageArgs,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum)]
+pub enum Group {
+    Hour,
+    Day,
+    Week,
+    Month,
+}
+
+impl Group {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Group::Hour => "hour",
+            Group::Day => "day",
+            Group::Week => "week",
+            Group::Month => "month",
+        }
+    }
+}
+
+#[derive(Args)]
+pub struct SeriesArgs {
+    #[command(flatten)]
+    pub query: QueryArgs,
+    /// Time step of the series
+    #[arg(long, value_enum, default_value_t = Group::Day)]
+    pub group: Group,
+    /// Most series to return (sent as top_keys)
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    pub top: Option<u32>,
+}
+
+#[derive(Args)]
+pub struct DrillArgs {
+    #[command(flatten)]
+    pub query: QueryArgs,
+    #[command(flatten)]
+    pub page: PageArgs,
+    /// Path to the level to show, as a JSON array of the `id` column values above it
+    /// (e.g. '["Purchase_"]'); omit for the first dimension
+    #[arg(long, value_name = "JSON")]
+    pub parent_id: Option<String>,
 }
 
 #[derive(Subcommand)]
