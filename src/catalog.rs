@@ -715,7 +715,7 @@ mod tests {
                     4 | 7 => c == '-',
                     _ => c.is_ascii_digit(),
                 });
-            assert!(v == "pending" || date, "verified: {v}");
+            assert!(date, "verified must be YYYY-MM-DD: {v}");
         }
         assert!(rows(LOGS, 5).all(|r| r[4] == "0" || r[4] == "1"));
         let metrics = data()

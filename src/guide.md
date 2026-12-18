@@ -44,9 +44,12 @@ appmetrica-cli-rs catalog cr --grep version
 - TSV with a header (ids without the `ym:<ns>:` prefix) and one `# ` footer line: totals
   (`report`, `drill`), `rows N of M`, the period, accuracy and data lag.
 - `SAMPLED share <x> — add --accuracy full`: the numbers are estimates from a sample.
-- `rows A–B of M — add --offset/--limit` (`series`: `series N of M — add --top`): not
-  everything was shown.
-- `-q` drops the other footer items, never these two warnings, and never unknown-id warnings.
+- `rows A–B of M — add --offset/--limit` (`series`: `series N — the top N, more may exist:
+  add --top`): not everything was shown.
+- `series` may split by the first `-d` dimension only (the API's choice); the footer then says
+  `split by <dim> only: …`.
+- `drill` prints an `id` column, the value for the next `--parent-id` (`name` when there is none).
+- `-q` drops the other footer items, never these warnings, and never unknown-id warnings.
 - `--json` gives `{"columns":[…],"rows":[[…]],"totals":[…],"meta":{"footer":[…]}}`;
   `--raw` prints the API body (secrets filtered).
 
@@ -71,6 +74,9 @@ appmetrica-cli-rs catalog cr --grep version
 
 - Crash counts come from the `cr` namespace: `ym:cr:crashes`, `ym:cr:crashDevices`, grouped by
   `ym:cr:crashGroupName`, filtered by `ym:cr:operatingSystemInfo`, `ym:cr:appVersion`.
+- Crash-free shares, verified live: `ym:cr2:crashesFreeDevicesPercentage`,
+  `ym:cr2:crashesFreeSessionsPercentage`, e.g. per version:
+  `appmetrica-cli-rs report --app 1234567 -m ym:cr2:crashesFreeDevicesPercentage,ym:cr2:crashesFreeSessionsPercentage -d ym:cr2:appVersionDetails --accuracy full`
 - Crash counts per version mean little without that version's user base: a fresh rollout
   always looks stable.
 - A `crashes` command with sample stacks per group comes in a later release.

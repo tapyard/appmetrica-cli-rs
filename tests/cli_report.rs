@@ -678,7 +678,7 @@ fn generated_report_matches_local_sample_shape() {
             let group = real["query"]["group"].as_str().unwrap();
             (
                 "bytime",
-                r#gen::bytime(1, &dims, &metrics, rows, group, &labels),
+                r#gen::bytime(1, &dims, &metrics, rows, group, &labels, true),
             )
         } else if real["data"][0].get("dimension").is_some() {
             (

@@ -212,7 +212,13 @@ pub fn data_to_table(
 
 /// `series`: one metric → wide (`date` + a column per series); several → long
 /// (`date`, dims…, `metric`, `value`).
-pub fn bytime_to_table(body: &Value, q: &QueryArgs, group: Group) -> Result<Report, AppError> {
+/// `top` is the `top_keys` the request used: when that many series came back, more may exist.
+pub fn bytime_to_table(
+    body: &Value,
+    q: &QueryArgs,
+    group: Group,
+    top: u32,
+) -> Result<Report, AppError> {
     let data = rows_of(body)?;
     let labels = axis(body, group)?;
     // Live, bytime splits by the first dimension only, whatever `-d` asked for: every series
@@ -284,9 +290,18 @@ pub fn bytime_to_table(body: &Value, q: &QueryArgs, group: Group) -> Result<Repo
         (columns, rows)
     };
 
-    // bytime's `total_rows` counts time intervals, not series (live probe), so the number of
-    // series the API left out is unknown here.
-    let count = (format!("series {}", series.len()), false);
+    // bytime's `total_rows` counts time intervals, not series (live probe), so the only sign of
+    // left-out series is a full `top_keys`.
+    let shown = series.len();
+    let cut = shown as u64 >= u64::from(top);
+    let count = if cut {
+        (
+            format!("series {shown} — the top {top}, more may exist: add --top"),
+            true,
+        )
+    } else {
+        (format!("series {shown}"), false)
+    };
     let (mut footer, mut warnings) = footer(body, count);
     if depth < q.dimensions.len() {
         let split: Vec<String> = q.dimensions[..depth].iter().map(|d| short(d)).collect();
@@ -296,7 +311,7 @@ pub fn bytime_to_table(body: &Value, q: &QueryArgs, group: Group) -> Result<Repo
             q.dimensions.len()
         );
         footer.insert(1, item.clone());
-        warnings.insert(0, item);
+        warnings.insert(usize::from(cut), item);
     }
     Ok(Report {
         table: Table {
@@ -659,7 +674,7 @@ mod tests {
     fn ragged_series_is_unexpected() {
         let mut body = pairs(&[("2026-12-09", "2026-12-09"), ("2026-12-10", "2026-12-10")]);
         body["data"] = json!([{"dimensions":[],"metrics":[[1,2,3]]}]);
-        let err = bytime_to_table(&body, &q(&["ym:ce:users"], &[]), Group::Day)
+        let err = bytime_to_table(&body, &q(&["ym:ce:users"], &[]), Group::Day, 7)
             .err()
             .unwrap();
         assert_eq!(err.kind.exit_code(), 7);

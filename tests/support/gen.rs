@@ -301,7 +301,8 @@ pub fn drilldown(
 /// `GET /stat/v1/data/bytime` shape: `series` series × `labels.len()` intervals. `labels` are the
 /// interval starts as the CLI prints them (`YYYY-MM-DD`, or `YYYY-MM-DD HH:00` for hours);
 /// `time_intervals` holds `[start, end]` pairs as the live API sends them, `query.date1`/`date2`
-/// are the first and last label's date and `total_rows` counts intervals (as live).
+/// are the first and last label's date and `total_rows` counts intervals (as live). The API
+/// always sends `time_intervals`; `intervals: false` leaves them out (a malformed body).
 pub fn bytime(
     seed: u64,
     dims: &[&str],
@@ -309,6 +310,7 @@ pub fn bytime(
     series: usize,
     group: &str,
     labels: &[&str],
+    intervals: bool,
 ) -> Value {
     let mut rng = StdRng::seed_from_u64(seed);
     let mut body = report_meta(&mut rng, dims, metrics, labels.len(), false);
@@ -343,7 +345,7 @@ pub fn bytime(
     body.insert("totals_collapsed".into(), json!(false));
     body.remove("min");
     body.remove("max");
-    let intervals: Vec<Value> = labels
+    let pairs: Vec<Value> = labels
         .iter()
         .enumerate()
         .map(|(t, start)| {
@@ -359,6 +361,8 @@ pub fn bytime(
             }
         })
         .collect();
-    body.insert("time_intervals".into(), json!(intervals));
+    if intervals {
+        body.insert("time_intervals".into(), json!(pairs));
+    }
     Value::Object(body)
 }
