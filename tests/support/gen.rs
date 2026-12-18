@@ -130,3 +130,205 @@ fn walk(v: &Value, path: &str, out: &mut BTreeSet<String>) {
         _ => {}
     }
 }
+
+const EVENTS: [&str; 5] = [
+    "Purchase_",
+    "Video_Load",
+    "Ad_Impression",
+    "Ad_Loaded",
+    "Video_LoadFailed",
+];
+const VERSIONS: [&str; 4] = ["2.4.0", "2.3.1", "2.5.0", "2.2.0"];
+const OSES: [(&str, &str); 2] = [("iOS", "ios"), ("Android", "android")];
+
+/// A dimension object for dimension `dim`, value number `i` (distinct for every `i`).
+fn dim_object(dim: &str, i: usize) -> Value {
+    let pool: Vec<(&str, &str)> = if dim.contains("operatingSystem") {
+        OSES.to_vec()
+    } else if dim.contains("eventLabel") {
+        EVENTS.iter().map(|e| (*e, *e)).collect()
+    } else if dim.contains("Version") {
+        VERSIONS.iter().map(|v| (*v, *v)).collect()
+    } else {
+        vec![("value_a", "a"), ("value_b", "b"), ("value_c", "c")]
+    };
+    let (name, id) = pool[i % pool.len()];
+    match i / pool.len() {
+        0 => json!({ "name": name, "id": id }),
+        n => json!({ "name": format!("{name}{n}"), "id": format!("{id}{n}") }),
+    }
+}
+
+/// Row `i`: the first dimension carries `i` (distinct), the others are random.
+fn dims_row(rng: &mut StdRng, dims: &[&str], i: usize) -> Vec<Value> {
+    dims.iter()
+        .enumerate()
+        .map(|(d, dim)| dim_object(dim, if d == 0 { i } else { rng.random_range(0..4) }))
+        .collect()
+}
+
+fn metric_value(rng: &mut StdRng, metric: &str) -> Value {
+    if metric.contains("Share") || metric.contains("rate") {
+        json!(f64::from(rng.random_range(0..10_000u32)) / 100.0)
+    } else {
+        json!(f64::from(rng.random_range(0..50_000u32)))
+    }
+}
+
+/// Meta fields shared by the three Reporting responses; `total_rows` = `rows`.
+fn report_meta(
+    rng: &mut StdRng,
+    dims: &[&str],
+    metrics: &[&str],
+    rows: usize,
+    sampled: bool,
+) -> serde_json::Map<String, Value> {
+    let space = rng.random_range(100_000..10_000_000u64);
+    let share = if sampled { 0.1 } else { 1.0 };
+    let meta = json!({
+        "query": {
+            "ids": [1_234_567],
+            "dimensions": dims,
+            "metrics": metrics,
+            "sort": [format!("-{}", metrics[0])],
+            "date1": "2026-12-09",
+            "date2": "2026-12-15",
+            "limit": 100,
+            "offset": 1,
+            "filters": "",
+            "timezone": "+03:00",
+        },
+        "data": [],
+        "total_rows": rows,
+        "total_rows_rounded": false,
+        "sampled": sampled,
+        "sample_share": share,
+        "sample_size": (space as f64 * share) as u64,
+        "sample_space": space,
+        "data_lag": 0,
+        "totals": [],
+        "min": [],
+        "max": [],
+        "contains_sensitive_data": false,
+    });
+    meta.as_object().unwrap().clone()
+}
+
+fn set_totals(body: &mut serde_json::Map<String, Value>, rows: &[Vec<f64>]) {
+    let n = rows.first().map_or(0, Vec::len);
+    let column = |m: usize| rows.iter().map(move |r| r[m]);
+    let totals: Vec<f64> = (0..n).map(|m| column(m).sum()).collect();
+    let min: Vec<f64> = (0..n).map(|m| column(m).fold(f64::MAX, f64::min)).collect();
+    let max: Vec<f64> = (0..n).map(|m| column(m).fold(f64::MIN, f64::max)).collect();
+    body.insert("totals".into(), json!(totals));
+    body.insert("min".into(), json!(min));
+    body.insert("max".into(), json!(max));
+}
+
+/// `GET /stat/v1/data` shape: `rows` rows of `dims` and `metrics` (full ids), dates
+/// 2026-12-09..2026-12-15. Tests edit the value for nulls, tabs, totals, lag and pages.
+pub fn report(seed: u64, dims: &[&str], metrics: &[&str], rows: usize, sampled: bool) -> Value {
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut body = report_meta(&mut rng, dims, metrics, rows, sampled);
+    let mut values = Vec::new();
+    let data: Vec<Value> = (0..rows)
+        .map(|i| {
+            let m: Vec<Value> = metrics.iter().map(|m| metric_value(&mut rng, m)).collect();
+            values.push(m.iter().map(|v| v.as_f64().unwrap()).collect());
+            json!({ "dimensions": dims_row(&mut rng, dims, i), "metrics": m })
+        })
+        .collect();
+    body.insert("data".into(), json!(data));
+    set_totals(&mut body, &values);
+    Value::Object(body)
+}
+
+/// `GET /stat/v1/data/drilldown` shape: `rows` rows of the dimension at `depth` (singular
+/// `dimension`, `expand` while deeper dimensions remain).
+pub fn drilldown(
+    seed: u64,
+    dims: &[&str],
+    metrics: &[&str],
+    depth: usize,
+    rows: usize,
+    sampled: bool,
+) -> Value {
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut body = report_meta(&mut rng, dims, metrics, rows, sampled);
+    let mut values = Vec::new();
+    let data: Vec<Value> = (0..rows)
+        .map(|i| {
+            let m: Vec<Value> = metrics.iter().map(|m| metric_value(&mut rng, m)).collect();
+            values.push(m.iter().map(|v| v.as_f64().unwrap()).collect());
+            json!({
+                "dimension": dim_object(dims[depth], i),
+                "metrics": m,
+                "expand": depth + 1 < dims.len(),
+            })
+        })
+        .collect();
+    body.insert("data".into(), json!(data));
+    set_totals(&mut body, &values);
+    Value::Object(body)
+}
+
+/// `GET /stat/v1/data/bytime` shape: `series` series × `labels.len()` intervals; `query.date1`
+/// and `date2` are the first and last label's date, `group` is echoed. With `intervals`, a
+/// `time_intervals` array of `[start, end]` pairs is added (its presence is unverified live).
+pub fn bytime(
+    seed: u64,
+    dims: &[&str],
+    metrics: &[&str],
+    series: usize,
+    group: &str,
+    labels: &[&str],
+    intervals: bool,
+) -> Value {
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut body = report_meta(&mut rng, dims, metrics, series, false);
+    let query = body["query"].as_object_mut().unwrap();
+    query.insert("date1".into(), json!(&labels[0][..10]));
+    query.insert("date2".into(), json!(&labels[labels.len() - 1][..10]));
+    query.insert("group".into(), json!(group));
+    query.remove("limit");
+    query.remove("offset");
+    query.remove("sort");
+    let mut totals = vec![vec![0.0; labels.len()]; metrics.len()];
+    let data: Vec<Value> = (0..series)
+        .map(|i| {
+            let m: Vec<Vec<Value>> = metrics
+                .iter()
+                .enumerate()
+                .map(|(k, m)| {
+                    (0..labels.len())
+                        .map(|t| {
+                            let v = metric_value(&mut rng, m);
+                            totals[k][t] += v.as_f64().unwrap();
+                            v
+                        })
+                        .collect()
+                })
+                .collect();
+            json!({ "dimensions": dims_row(&mut rng, dims, i), "metrics": m })
+        })
+        .collect();
+    body.insert("data".into(), json!(data));
+    body.insert("totals".into(), json!(totals));
+    body.remove("min");
+    body.remove("max");
+    if intervals {
+        let pairs: Vec<Value> = labels
+            .iter()
+            .map(|l| {
+                let start = if l.len() > 10 {
+                    format!("{l}:00")
+                } else {
+                    l.to_string()
+                };
+                json!([start, start])
+            })
+            .collect();
+        body.insert("time_intervals".into(), json!(pairs));
+    }
+    Value::Object(body)
+}

@@ -6,6 +6,7 @@ mod error;
 mod mgmt;
 mod output;
 mod redact;
+mod report;
 
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
@@ -13,12 +14,13 @@ use std::process::ExitCode;
 use clap::Parser;
 
 use crate::auth::TokenSource;
-use crate::cli::{AppCommand, AuthCommand, Cli, Command, Global, LogsCommand};
+use crate::cli::{AppCommand, AuthCommand, Cli, Command, Global, LogsCommand, PageArgs, QueryArgs};
 use crate::client::Client;
 use crate::config::Settings;
 use crate::error::AppError;
 use crate::output::{Mode, Table};
 use crate::redact::redact_token;
+use crate::report::Report;
 
 /// Everything printed on stdout is collected here and redacted before it is written.
 struct Ctx {
@@ -143,6 +145,48 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
                 Ok(mgmt::generic_table(b, None))
             })
         }
+        Command::Report(args) => reporting(
+            ctx,
+            &cli.global,
+            report::DATA_PATH,
+            &args.query,
+            Some(&args.page),
+            vec![],
+            |b| report::data_to_table(b, &args.query, &args.page, None),
+        ),
+        Command::Series(args) => {
+            let mut extra = vec![("group", args.group.as_str().to_string())];
+            if let Some(top) = args.top {
+                extra.push(("top_keys", top.to_string()));
+            }
+            reporting(
+                ctx,
+                &cli.global,
+                report::BYTIME_PATH,
+                &args.query,
+                None,
+                extra,
+                |b| report::bytime_to_table(b, &args.query, args.group),
+            )
+        }
+        Command::Drill(args) => {
+            let depth =
+                report::parent_depth(args.parent_id.as_deref(), args.query.dimensions.len())?;
+            let extra = args
+                .parent_id
+                .iter()
+                .map(|p| ("parent_id", p.clone()))
+                .collect();
+            reporting(
+                ctx,
+                &cli.global,
+                report::DRILLDOWN_PATH,
+                &args.query,
+                Some(&args.page),
+                extra,
+                |b| report::data_to_table(b, &args.query, &args.page, Some(depth)),
+            )
+        }
         Command::Logs {
             command: LogsCommand::Status,
         } => {
@@ -215,6 +259,39 @@ fn emit(
     if global.quiet {
         table.totals = None;
         table.footer.clear();
+    }
+    output::render(&table, mode, &mut ctx.out).map_err(write_error)
+}
+
+/// `report`, `series`, `drill`: one request, then the table as TSV/JSON or the body with `--raw`.
+/// Under `-q` the sampling and truncation warnings stay in the footer.
+fn reporting(
+    ctx: &mut Ctx,
+    global: &Global,
+    path: &str,
+    args: &QueryArgs,
+    page: Option<&PageArgs>,
+    extra: Vec<(&'static str, String)>,
+    build: impl FnOnce(&serde_json::Value) -> Result<Report, AppError>,
+) -> Result<(), AppError> {
+    let settings = settings(global)?;
+    let app = require_app(None, &settings)?;
+    let client = ctx.client(&settings)?;
+    // Catalog id checks go here: the token is resolved (for redacting warnings) and nothing is sent yet.
+    let mut query = report::query(app, args, page);
+    query.extend(extra);
+    let body = client.get_json(path, &query)?;
+    let mode = Mode::from_flags(global.json, global.raw);
+    let Report {
+        mut table,
+        warnings,
+    } = build(&body)?;
+    if mode == Mode::Raw {
+        return output::render_raw(&body, &mut ctx.out).map_err(write_error);
+    }
+    if global.quiet {
+        table.totals = None;
+        table.footer = warnings;
     }
     output::render(&table, mode, &mut ctx.out).map_err(write_error)
 }
