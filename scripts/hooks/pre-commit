@@ -7,7 +7,7 @@ if ! command -v gitleaks >/dev/null 2>&1; then
     exit 1
 fi
 
-gitleaks git --pre-commit --staged --redact --no-banner --config .gitleaks.toml
+gitleaks git --pre-commit --staged --redact -v --no-banner --config .gitleaks.toml
 
 # The private deny-list lives in the main checkout's gitignored local/ (worktrees have none).
 private="$(git rev-parse --path-format=absolute --git-common-dir)/../local/gitleaks-private.toml"
@@ -15,5 +15,5 @@ if [ ! -f "$private" ]; then
     private="local/gitleaks-private.toml"
 fi
 if [ -f "$private" ]; then
-    gitleaks git --pre-commit --staged --redact --no-banner --config "$private"
+    gitleaks git --pre-commit --staged --redact -v --no-banner --config "$private"
 fi

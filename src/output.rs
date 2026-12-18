@@ -17,6 +17,8 @@ pub enum Cell {
 pub struct Table {
     pub columns: Vec<String>,
     pub rows: Vec<Vec<Cell>>,
+    /// In TSV, rendered as the first item of the footer line.
+    /// Quiet mode (`-q`) must clear both `totals` and `footer`.
     pub totals: Option<Vec<Cell>>,
     pub footer: Vec<String>,
 }
@@ -109,7 +111,14 @@ fn json_cells(cells: &[Cell]) -> Vec<Value> {
     cells.iter().map(Cell::json).collect()
 }
 
-/// Writes a table as TSV (header, rows, one `# ` footer line) or as one columnar JSON object.
+/// Writes a table as TSV or as one columnar JSON object.
+///
+/// TSV: header line, one line per row, then one `# ` footer line when there is anything to say:
+/// `totals: a, b, …` first (if `totals` is set), then the `footer` items, joined by ` | `.
+/// Header, string cells and footer items escape backslash as `\\`, tab as `\t`, LF as `\n` and
+/// CR as `\r`, so every backslash in the output starts an escape. Quiet mode clears `totals` and
+/// `footer` before calling this.
+///
 /// `Mode::Raw` renders a table as JSON; raw API bodies go through `render_raw`.
 pub fn render(table: &Table, mode: Mode, out: &mut dyn Write) -> io::Result<()> {
     match mode {

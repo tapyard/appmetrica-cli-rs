@@ -18,4 +18,6 @@ disallowed-methods = [
     { path = "ureq::connect", reason = "the CLI is read-only: use GET through client.rs" },
     { path = "ureq::trace", reason = "the CLI is read-only: use GET through client.rs" },
     { path = "ureq::run", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::RequestExt::with_agent", reason = "runs an http::Request of any method: use GET through client.rs" },
+    { path = "ureq::RequestExt::with_default_agent", reason = "runs an http::Request of any method: use GET through client.rs" },
 ]
