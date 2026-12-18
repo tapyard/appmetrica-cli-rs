@@ -8,8 +8,9 @@ exports, crashes and app management data, printed as compact TSV or JSON.
 **Read-only.** The CLI sends only HTTP `GET` requests; it has no command that creates, changes or
 deletes anything. The Post API has no read endpoints and is not covered.
 
-**Status:** under development; no release yet. Management commands, `logs status` and `get` work
-today; reports, Logs exports and crashes come next.
+**Status:** under development; no release yet. Management commands, reports (`report`, `series`,
+`drill`), the offline `catalog` and `guide`, `logs status` and `get` work today; Logs exports and
+crashes come next.
 
 ## Install
 
@@ -62,7 +63,7 @@ the default host `https://api.appmetrica.yandex.ru`. Proxies from `HTTPS_PROXY`/
 | `--json` | Columnar JSON instead of TSV |
 | `--raw` | The API body as pretty JSON, secrets filtered |
 | `--host <URL>` | API host |
-| `-q`, `--quiet` | No footer line, no warnings |
+| `-q`, `--quiet` | No footer line and no notes; sampling, truncation and unknown-id warnings stay |
 
 ## Commands
 
@@ -74,6 +75,12 @@ the default host `https://api.appmetrica.yandex.ru`. Proxies from `HTTPS_PROXY`/
 | `partners` | `GET /management/v1/tracking/partners` | `appmetrica-cli-rs partners` |
 | `events-list` | `GET /v1/traffic/sources/events` | `appmetrica-cli-rs events-list --app 1234567` |
 | `certs` | `GET /management/v1/application/{id}/events_certs_fingerprints/android` | `appmetrica-cli-rs certs --app 1234567` |
+| `report` | `GET /stat/v1/data` | `appmetrica-cli-rs report --app 1234567 -m ym:ce:allEvents,ym:ce:devices -d ym:ce:eventLabel -f "ym:ce:eventLabel=@'Video_'" --accuracy full` |
+| `series` | `GET /stat/v1/data/bytime` | `appmetrica-cli-rs series --app 1234567 -m ym:ce:allEvents -d ym:ce:eventLabel --group day --top 6` |
+| `drill` | `GET /stat/v1/data/drilldown` | `appmetrica-cli-rs drill --app 1234567 -m ym:ce:allEvents -d ym:ce:eventLabel,ym:ce:paramsLevel1 --parent-id '["Purchase_"]'` |
+| `catalog [NS] [--grep TEXT]` | offline | `appmetrica-cli-rs catalog cr --grep version` |
+| `catalog logs [TABLE]` | offline | `appmetrica-cli-rs catalog logs events` |
+| `guide [TOPIC]` | offline | `appmetrica-cli-rs guide filters` |
 | `logs status` | `GET /management/v1/logsapi/status` | `appmetrica-cli-rs logs status` |
 | `get <PATH>` | any GET | `appmetrica-cli-rs get /stat/v1/data --param ids=1234567 --param metrics=ym:ce:allEvents` |
 | `auth set\|status\|logout\|login` | — | `appmetrica-cli-rs auth status` |
@@ -82,6 +89,13 @@ the default host `https://api.appmetrica.yandex.ru`. Proxies from `HTTPS_PROXY`/
 `APPMETRICA_APP` or `default_app` is an error only for commands that need an app. `app <ID>` and
 `app categories` cannot be combined. Every command has examples in `--help`.
 
+`report`, `series` and `drill` take full ids (`ym:<ns>:<name>`); filters are written
+double-quoted outside and single-quoted inside (`-f "ym:ce:eventLabel=@'Video_'"`). Before
+sending, every id is looked up in the embedded catalog; a miss prints
+`warning: <id> is not in the catalog; nearest: <id>` on stderr and the request still goes out.
+When the API rejects an id, the error carries `hint: nearest: <id>`. `catalog` and `guide` work
+offline, without a token. `guide` covers ids, filters, recipes and exit codes.
+
 ## Output
 
 - **TSV** (default): a header line, one line per row, then one footer line starting with `# `,
@@ -89,6 +103,10 @@ the default host `https://api.appmetrica.yandex.ru`. Proxies from `HTTPS_PROXY`/
   counts. `app` and `logs status` print `field`/`value` rows without a footer. Inside cells a
   backslash is written as `\\`, a tab as `\t`, a line feed as `\n` and a carriage return as `\r`,
   so every backslash starts an escape. Empty cell = no value. Whole numbers have no `.0`.
+- **Honesty footer** (`report`, `series`, `drill`): totals (`report` and `drill`), `rows A–B of M — add
+  --offset/--limit` when rows are missing, the period, `accuracy full` or
+  `SAMPLED share <x> — add --accuracy full`, and the data lag. `-q` drops the rest of the footer
+  but keeps the sampling and truncation warnings (`series N of M — add --top` for `series`).
 - **`--json`**: one object, rows as arrays:
   `{"columns":[…],"rows":[[…],…],"totals":[…]|null,"meta":{"footer":[…]}}`.
 - **`--raw`**: the API body, pretty-printed.

@@ -1,0 +1,94 @@
+# appmetrica-cli-rs guide
+
+Read-only client for the AppMetrica API: every network request is a GET, so nothing on the
+server is ever changed. `catalog` and `guide` work offline.
+Topics: `guide filters`, `guide logs`, `guide crashes`, `guide install`.
+
+## Ids and namespaces
+
+- Ids are always the full `ym:<ns>:<name>` form the API, the docs and the AppMetrica UI use,
+  e.g. `ym:ce:allEvents`. There are no short aliases; the CLI never rewrites an id.
+- The namespace says which data an id reads: `ce` client events, `cr` crash events, `er` error
+  events, `ge` generic events, `s` sessions, `i` installations, `u` users, `ts` traffic
+  sources, `p` profiles, and more (`catalog` lists all 23; `ce2`, `cr2`, … are join variants).
+- One request, one namespace: its metrics, dimensions and sort share one prefix. The CLI does
+  not check this. The documented exception: a dimension filter may use another prefix to
+  segment the data, e.g. `-m ym:ce:allEvents -f "ym:ge:regionCountry=='DE'"`.
+- `catalog` lists the known ids offline, with the filter operators each dimension accepts:
+  `catalog cr`, `catalog ce --grep version`. The official reference is incomplete, so the
+  catalog also carries ids seen working but missing from it (e.g. `ym:cr:crashGroupName`).
+- An id missing from the catalog prints `warning: <id> is not in the catalog; nearest: <id>`
+  and the request still goes out. When the API rejects an id, the error ends with
+  `hint: nearest: <id>`.
+- Parametrised ids fill their placeholder: `ym:u:customStringAttribute1000`, or the
+  any-string form `ym:ce2:sumParamValues{'duration.max'}`.
+
+## Recipes
+
+```
+appmetrica-cli-rs report --app 1234567 -m ym:ce:allEvents,ym:ce:devices -d ym:ce:eventLabel,ym:ce:appVersionDetails \
+  -f "ym:ce:eventLabel=@'Video_'" --from 2026-12-09 --to today --accuracy full --limit 50
+appmetrica-cli-rs report --app 1234567 -m ym:cr:crashes,ym:cr:crashDevices -d ym:cr:crashGroupName \
+  -f "ym:cr:operatingSystemInfo=='ios' AND ym:cr:appVersion=='2.4.0'" --sort -ym:cr:crashes --accuracy full
+appmetrica-cli-rs series --app 1234567 -m ym:ce:allEvents -d ym:ce:eventLabel,ym:ce:operatingSystemInfo \
+  -f "ym:ce:eventLabel=.('Ad_Impression','Ad_Loaded')" --group day --top 6 --accuracy full
+appmetrica-cli-rs drill --app 1234567 -m ym:ce:allEvents -d ym:ce:eventLabel,ym:ce:paramsLevel1 --parent-id '["Purchase_"]'
+appmetrica-cli-rs catalog cr --grep version
+```
+
+- Dates: `YYYY-MM-DD`, `today`, `yesterday`, `NdaysAgo`; default `7daysAgo` to `yesterday`.
+- `--app` may be replaced by `APPMETRICA_APP` or `default_app` in the config file.
+
+## Output and honesty
+
+- TSV with a header (ids without the `ym:<ns>:` prefix) and one `# ` footer line: totals
+  (`report`, `drill`), `rows N of M`, the period, accuracy and data lag.
+- `SAMPLED share <x> — add --accuracy full`: the numbers are estimates from a sample.
+- `rows A–B of M — add --offset/--limit` (`series`: `series N of M — add --top`): not
+  everything was shown.
+- `-q` drops the other footer items, never these two warnings, and never unknown-id warnings.
+- `--json` gives `{"columns":[…],"rows":[[…]],"totals":[…],"meta":{"footer":[…]}}`;
+  `--raw` prints the API body (secrets filtered).
+
+## Filters
+
+- `-f` takes the API's filter expression, sent verbatim. Write it double-quoted outside and
+  single-quoted inside; the same line works in bash, zsh and PowerShell:
+  `-f "ym:ce:eventLabel=@'Video_'"`.
+- Operators: `==` equals, `!=` not equals, `=@` contains, `!@` does not contain,
+  `=*` / `!*` equal / not equal with wildcards, `=~` / `!~` regular expression or not,
+  `=.('a','b')` one of, `!.('a','b')` none of, and `>`, `<`, `>=`, `<=`.
+  `catalog <ns>` shows which operators each dimension accepts.
+- Combine with `AND` / `OR` and parentheses:
+  `-f "ym:ce:eventLabel=='Purchase_' AND ym:ce:operatingSystemInfo=='android'"`.
+- A dimension filter and a metric filter (e.g. `ym:ce:allEvents>10`) combine only at the top
+  level, outside parentheses, and only with `AND`.
+- Operating system values are lowercase: `'ios'`, `'android'`, though tables show `iOS`.
+- In a value, `'` and `\` are escaped with a backslash: `'it\'s'`.
+- Limits: 10 distinct ids, 20 conditions and 2000 characters per filter.
+
+## Crashes
+
+- Crash counts come from the `cr` namespace: `ym:cr:crashes`, `ym:cr:crashDevices`, grouped by
+  `ym:cr:crashGroupName`, filtered by `ym:cr:operatingSystemInfo`, `ym:cr:appVersion`.
+- Crash counts per version mean little without that version's user base: a fresh rollout
+  always looks stable.
+- A `crashes` command with sample stacks per group comes in a later release.
+
+## Logs
+
+- `logs status` shows whether the Logs API is available for the token.
+- `catalog logs` lists the export tables; `catalog logs events` lists a table's fields, with
+  `in_default` marking the fields an investigation usually needs.
+- Raw exports (`logs <table>`) come in a later release.
+
+## Install
+
+- Install instructions per operating system come in a later release.
+  Until then: `cargo install --git https://github.com/tapyard/appmetrica-cli-rs`.
+
+## Exit codes
+
+- 0 ok, 2 usage, 3 no or invalid token / no access, 4 the API rejected the request,
+  5 quota, 6 export still preparing (run the same command again), 7 network.
+- Errors print `error: <kind>: <message>` and usually `hint: <next step>` on stderr.

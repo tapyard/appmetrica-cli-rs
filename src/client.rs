@@ -9,6 +9,7 @@ use ureq::Agent;
 use ureq::http::Response;
 use ureq::tls::TlsConfig;
 
+use crate::catalog;
 use crate::config::Settings;
 use crate::error::AppError;
 use crate::redact::{redact_secrets, redact_token};
@@ -59,14 +60,34 @@ impl Client {
 
     /// GETs `path` and returns its JSON body after the secrets filter.
     pub fn get_json(&self, path: &str, query: &[(&str, String)]) -> Result<Value, AppError> {
-        self.fetch_json(path, query).map_err(|e| AppError {
-            message: redact_token(&e.message, &self.token),
-            hint: e.hint.map(|h| redact_token(&h, &self.token)),
-            ..e
-        })
+        self.get(path, query, false)
     }
 
-    fn fetch_json(&self, path: &str, query: &[(&str, String)]) -> Result<Value, AppError> {
+    /// `get_json` for `report`, `series` and `drill`: an HTTP 400 naming ids the catalog does
+    /// not know gets `hint: nearest: …`.
+    pub fn get_reporting_json(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+    ) -> Result<Value, AppError> {
+        self.get(path, query, true)
+    }
+
+    fn get(&self, path: &str, query: &[(&str, String)], id_hints: bool) -> Result<Value, AppError> {
+        self.fetch_json(path, query, id_hints)
+            .map_err(|e| AppError {
+                message: redact_token(&e.message, &self.token),
+                hint: e.hint.map(|h| redact_token(&h, &self.token)),
+                ..e
+            })
+    }
+
+    fn fetch_json(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        id_hints: bool,
+    ) -> Result<Value, AppError> {
         let url = format!("{}{}", self.host, path);
         let mut attempt = 0;
         loop {
@@ -96,16 +117,29 @@ impl Client {
                 ))),
                 401 | 403 => Err(AppError::token(format!(
                     "HTTP {status}: {}",
-                    api_message(&mut response)
+                    excerpt(&api_message(&mut response, &self.token))
                 ))
                 .with_hint("appmetrica-cli-rs auth status")),
-                _ => Err(AppError::api(format!(
-                    "HTTP {status}: {}",
-                    api_message(&mut response)
-                ))),
+                _ => {
+                    let message = api_message(&mut response, &self.token);
+                    let error = AppError::api(format!("HTTP {status}: {}", excerpt(&message)));
+                    Err(match id_hint(status, id_hints, &message) {
+                        Some(hint) => error.with_hint(hint),
+                        None => error,
+                    })
+                }
             };
         }
     }
+}
+
+/// The nearest-id hint for a reporting HTTP 400; nothing is scanned otherwise. It reads the full
+/// text, as the excerpt may cut the rejected id.
+fn id_hint(status: u16, id_hints: bool, message: &str) -> Option<String> {
+    if status != 400 || !id_hints {
+        return None;
+    }
+    catalog::rejected_ids_hint(message)
 }
 
 fn transport_error(e: ureq::Error) -> AppError {
@@ -131,8 +165,10 @@ fn parse_body(response: &mut Response<ureq::Body>) -> Result<Value, AppError> {
     Ok(value)
 }
 
-/// The API's `message` field, or a short excerpt of the body (secrets filtered) when there is none.
-fn api_message(response: &mut Response<ureq::Body>) -> String {
+/// The API's `errors[].message` texts joined by `; ` (they name the rejected value), else its
+/// `message` field, else the body; whole, with secrets filtered and the token redacted, so that
+/// clipping later cannot split a secret.
+fn api_message(response: &mut Response<ureq::Body>, token: &str) -> String {
     let text = response
         .body_mut()
         .with_config()
@@ -140,16 +176,35 @@ fn api_message(response: &mut Response<ureq::Body>) -> String {
         .read_to_string()
         .unwrap_or_default();
     let message = match serde_json::from_str::<Value>(&text) {
-        Ok(Value::Object(map)) if map.get("message").is_some_and(Value::is_string) => {
-            map["message"].as_str().unwrap_or_default().to_string()
-        }
         Ok(mut value) => {
             redact_secrets(&mut value);
-            value.to_string()
+            let errors: Vec<&str> = value
+                .get("errors")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|e| e.get("message").and_then(Value::as_str))
+                .collect();
+            if !errors.is_empty() {
+                errors.join("; ")
+            } else if let Some(message) = value.get("message").and_then(Value::as_str) {
+                message.to_string()
+            } else {
+                value.to_string()
+            }
         }
-        Err(_) => text,
+        Err(_) => {
+            let mut value = Value::String(text);
+            redact_secrets(&mut value);
+            value.as_str().unwrap_or_default().to_string()
+        }
     };
-    // Server text may carry terminal escape sequences; only tabs survive among control chars.
+    redact_token(&message, token)
+}
+
+/// At most `EXCERPT_CHARS` of `message` for display. Server text may carry terminal escape
+/// sequences; only tabs survive among control chars.
+fn excerpt(message: &str) -> String {
     let excerpt: String = message
         .trim()
         .chars()
@@ -160,5 +215,24 @@ fn api_message(response: &mut Response<ureq::Body>) -> String {
         "no message".to_string()
     } else {
         excerpt
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn id_hint_scans_only_reporting_400s() {
+        let message = "value: ym:ce:events; ym:ce:events; ym:ce:events; ym:ce:events";
+        let calls = catalog::test_counters::reset();
+        assert_eq!(id_hint(404, true, message), None);
+        assert_eq!(id_hint(400, false, message), None);
+        assert_eq!(calls(), (0, 0), "no scan, no search");
+        assert_eq!(
+            id_hint(400, true, message).as_deref(),
+            Some("nearest: ym:ce:allEvents")
+        );
+        assert_eq!(calls(), (1, 1), "one scan, one search for duplicates");
     }
 }

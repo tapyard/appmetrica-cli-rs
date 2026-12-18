@@ -94,7 +94,36 @@ class GeneratorTest(unittest.TestCase):
             "events\tdevice_type\t\tDevice type.\t0",
             "events\tos_name\tstring\t\t0",
         ])
-        self.assertFalse(os.path.exists(self.outputs[0] + ".tmp"))
+        self.assertEqual(sorted(os.listdir(os.path.dirname(self.outputs[0]))),
+                         ["catalog.tsv", "logs-fields.tsv"])
+
+    def test_write_uses_a_private_temp_file_and_cleans_up(self):
+        path = self.outputs[0]
+        staged = []
+        real_replace = os.replace
+
+        def spy(src, dst):
+            staged.append(src)
+            real_replace(src, dst)
+
+        with mock.patch.object(gen.os, "replace", spy):
+            gen.write_atomic(path, ["h"], [["a"]])
+            gen.write_atomic(path, ["h"], [["b"]])
+        self.assertEqual(len(set(staged)), 2)
+        self.assertTrue(all(os.path.dirname(t) == os.path.dirname(path) for t in staged))
+        with open(path) as f:
+            self.assertEqual(f.read(), "h\nb\n")
+
+        def broken_rows():
+            yield ["c"]
+            raise OSError("disk full")
+
+        with self.assertRaises(OSError):
+            gen.write_atomic(path, ["h"], broken_rows())
+        with open(path) as f:
+            self.assertEqual(f.read(), "h\nb\n")
+        self.assertEqual(sorted(os.listdir(os.path.dirname(path))),
+                         ["catalog.tsv", "logs-fields.tsv"])
 
     def test_renamed_metrics_heading_fails(self):
         self.write_pages(dim_all=DIM_ALL.replace(">Metrics<", ">Reporting metrics<"))

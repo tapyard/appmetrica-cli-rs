@@ -12,14 +12,15 @@ mod report;
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 
-use clap::Parser;
-
 use crate::auth::TokenSource;
-use crate::cli::{AppCommand, AuthCommand, Cli, Command, Global, LogsCommand, PageArgs, QueryArgs};
+use crate::cli::{
+    AppCommand, AuthCommand, CatalogArgs, CatalogCommand, Cli, Command, Global, LogsCommand,
+    PageArgs, QueryArgs,
+};
 use crate::client::Client;
 use crate::config::Settings;
 use crate::error::AppError;
-use crate::output::{Mode, Table};
+use crate::output::{Cell, Mode, Table};
 use crate::redact::redact_token;
 use crate::report::Report;
 
@@ -43,7 +44,7 @@ impl Ctx {
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = Cli::parse_args();
     let mut ctx = Ctx {
         out: Vec::new(),
         token: None,
@@ -188,6 +189,8 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
                 |b| report::data_to_table(b, &args.query, &args.page, Some(depth)),
             )
         }
+        Command::Catalog(args) => catalog_command(ctx, &cli.global, args),
+        Command::Guide(args) => print(ctx, guide(args.topic.as_deref())?),
         Command::Logs {
             command: LogsCommand::Status,
         } => {
@@ -278,10 +281,14 @@ fn reporting(
     let settings = settings(global)?;
     let app = require_app(None, &settings)?;
     let client = ctx.client(&settings)?;
-    // Catalog id checks go here: the token is resolved (for redacting warnings) and nothing is sent yet.
+    // The token is resolved (warnings are redacted with it) and nothing is sent yet.
+    let token = ctx.token.as_deref().unwrap_or("");
+    for warning in unknown_id_warnings(args, page, token) {
+        eprintln!("{warning}");
+    }
     let mut query = report::query(app, args, page);
     query.extend(extra);
-    let body = client.get_json(path, &query)?;
+    let body = client.get_reporting_json(path, &query)?;
     let mode = Mode::from_flags(global.json, global.raw);
     let Report {
         mut table,
@@ -295,6 +302,160 @@ fn reporting(
         table.footer = warnings;
     }
     output::render(&table, mode, &mut ctx.out).map_err(write_error)
+}
+
+/// One warning per distinct id of the request that the catalog does not know. They print even
+/// under `-q`: a wrong id silently yields wrong numbers. The token is masked on the intact
+/// argument text before lists are split, the sort sign is stripped or the filter is scanned, so
+/// a secret pasted into an id is never cut into printable pieces; the finished line is redacted
+/// again and its control characters escaped. The request itself sends the arguments unchanged.
+fn unknown_id_warnings(args: &QueryArgs, page: Option<&PageArgs>, token: &str) -> Vec<String> {
+    // Only the literal token: the `Authorization:` scrubber would eat filter text.
+    let mask = |s: &str| {
+        if token.is_empty() {
+            s.to_string()
+        } else {
+            s.replace(token, "<redacted>")
+        }
+    };
+    // The parsed lists re-joined are the original arguments (split again after masking).
+    let mut sources = cli::split_ids(&[
+        mask(&args.metrics.join(",")),
+        mask(&args.dimensions.join(",")),
+    ]);
+    if let Some(sort) = page.and_then(|p| p.sort.as_deref()) {
+        let sort = mask(sort);
+        sources.push(sort.strip_prefix('-').unwrap_or(&sort).to_string());
+    }
+    let filter = args.filters.as_deref().map(mask).unwrap_or_default();
+    let mut seen: Vec<&str> = Vec::new();
+    let ids = sources
+        .iter()
+        .map(String::as_str)
+        .chain(catalog::ids_in_filter(&filter));
+    for id in ids {
+        if !id.is_empty() && !seen.contains(&id) && catalog::lookup(id).is_none() {
+            seen.push(id);
+        }
+    }
+    seen.into_iter()
+        .map(|id| {
+            let line = match catalog::nearest(id) {
+                Some(near) => format!("warning: {id} is not in the catalog; nearest: {near}"),
+                None => format!("warning: {id} is not in the catalog"),
+            };
+            redact_token(&line, token)
+                .chars()
+                .flat_map(|c| {
+                    let escaped: Vec<char> = if c.is_control() {
+                        c.escape_default().collect()
+                    } else {
+                        vec![c]
+                    };
+                    escaped
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// `catalog`: offline, so it never resolves settings or the token.
+fn catalog_command(ctx: &mut Ctx, global: &Global, args: CatalogArgs) -> Result<(), AppError> {
+    if args.command.is_some() && (args.ns.is_some() || args.grep.is_some()) {
+        return Err(
+            AppError::usage("`catalog logs` takes no namespace or --grep")
+                .with_hint("appmetrica-cli-rs catalog logs events"),
+        );
+    }
+    let str_cell = |s: &str| Cell::Str(s.to_string());
+    let (columns, rows): (&[&str], Vec<Vec<Cell>>) = match args.command {
+        None => (
+            &["kind", "id", "title", "filter_ops"],
+            catalog::search(args.ns.as_deref(), args.grep.as_deref())
+                .into_iter()
+                .map(|e| {
+                    vec![
+                        str_cell(e.kind.as_str()),
+                        str_cell(e.id),
+                        str_cell(e.title),
+                        str_cell(e.filter_ops),
+                    ]
+                })
+                .collect(),
+        ),
+        Some(CatalogCommand::Logs { table: None }) => (
+            &["table"],
+            catalog::logs_tables()
+                .into_iter()
+                .map(|t| vec![str_cell(t)])
+                .collect(),
+        ),
+        Some(CatalogCommand::Logs { table: Some(table) }) => {
+            let fields = catalog::logs_fields(&table);
+            if fields.is_empty() {
+                return Err(AppError::usage("unknown Logs table")
+                    .with_hint("appmetrica-cli-rs catalog logs"));
+            }
+            (
+                &["field", "type", "in_default", "description"],
+                fields
+                    .into_iter()
+                    .map(|f| {
+                        vec![
+                            str_cell(f.field),
+                            str_cell(f.kind),
+                            Cell::Int(f.in_default.into()),
+                            str_cell(f.description),
+                        ]
+                    })
+                    .collect(),
+            )
+        }
+    };
+    let table = Table {
+        columns: columns.iter().map(|c| c.to_string()).collect(),
+        footer: if global.quiet {
+            vec![]
+        } else {
+            vec![format!("rows {}", rows.len())]
+        },
+        rows,
+        totals: None,
+    };
+    let mode = Mode::from_flags(global.json, global.raw);
+    output::render(&table, mode, &mut ctx.out).map_err(write_error)
+}
+
+const GUIDE: &str = include_str!("guide.md");
+const GUIDE_TOPICS: [&str; 4] = ["filters", "logs", "crashes", "install"];
+
+/// The whole guide, or the `## <Topic>` section of one topic.
+fn guide(topic: Option<&str>) -> Result<&'static str, AppError> {
+    let Some(topic) = topic else {
+        return Ok(GUIDE);
+    };
+    let unknown = || {
+        AppError::usage("unknown guide topic")
+            .with_hint(format!("topics: {}", GUIDE_TOPICS.join(", ")))
+    };
+    if !GUIDE_TOPICS.contains(&topic) {
+        return Err(unknown());
+    }
+    let start = GUIDE
+        .match_indices("## ")
+        .map(|(i, _)| i)
+        .find(|&i| {
+            (i == 0 || GUIDE.as_bytes()[i - 1] == b'\n')
+                && GUIDE[i + 3..]
+                    .split_whitespace()
+                    .next()
+                    .is_some_and(|w| w.eq_ignore_ascii_case(topic))
+        })
+        .ok_or_else(unknown)?;
+    let end = GUIDE[start + 3..]
+        .find("\n## ")
+        .map_or(GUIDE.len(), |i| start + 3 + i + 1);
+    Ok(&GUIDE[start..end])
 }
 
 fn auth_status(global: &Global, ctx: &mut Ctx) -> Result<(), AppError> {
