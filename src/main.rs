@@ -180,9 +180,14 @@ fn require_app(positional: Option<u64>, settings: &Settings) -> Result<u64, AppE
         Some(id) => Some(id),
         None => settings.app.clone()?,
     };
-    app.ok_or_else(|| {
-        AppError::usage("no app id").with_hint("pass --app <id> or set APPMETRICA_APP")
-    })
+    match app {
+        Some(0) => Err(AppError::usage("app id 0 is not valid")
+            .with_hint("pass --app <id> or set APPMETRICA_APP")),
+        Some(id) => Ok(id),
+        None => {
+            Err(AppError::usage("no app id").with_hint("pass --app <id> or set APPMETRICA_APP"))
+        }
+    }
 }
 
 fn fetch(

@@ -178,6 +178,34 @@ fn app_id_from_env_then_config() {
 }
 
 #[test]
+fn app_id_0_is_exit_2_from_every_source() {
+    let home = TempDir::new().unwrap();
+    let fake = Fake::start(vec![]);
+    let hint = "hint: pass --app <id> or set APPMETRICA_APP";
+    cli(&fake.url(), &home)
+        .env("APPMETRICA_APP", "0")
+        .args(["certs"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains(hint));
+    for args in [&["app", "0"][..], &["events-list", "--app", "0"]] {
+        cli(&fake.url(), &home)
+            .args(args)
+            .assert()
+            .code(2)
+            .stderr(predicates::str::contains(hint));
+    }
+    std::fs::create_dir_all(config_dir(&home)).unwrap();
+    std::fs::write(config_dir(&home).join("config.toml"), "default_app = 0\n").unwrap();
+    cli(&fake.url(), &home)
+        .args(["app"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("default_app"));
+    assert!(fake.requests().is_empty());
+}
+
+#[test]
 fn app_id_with_categories_is_exit_2() {
     let home = TempDir::new().unwrap();
     let fake = Fake::start(vec![]);

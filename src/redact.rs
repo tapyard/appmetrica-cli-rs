@@ -47,26 +47,35 @@ pub fn redact_secrets(v: &mut Value) {
     }
 }
 
-/// In URL-like text, replaces the value of every `name=value` pair (pairs bounded by `?`, `&`,
-/// `#`) whose name looks secret, e.g. `?token=abc&b=2` → `?token=<redacted>&b=2`.
+/// In URL-like text, replaces the value of every secret-looking query pair, e.g.
+/// `?token=abc&b=2` → `?token=<redacted>&b=2`. A pair starts right after `?` or `&` (text before
+/// the first of them, such as a URL path, is never a pair), its name is non-empty and made of
+/// `[A-Za-z0-9_.-[]]`, and its value ends at the next `&`, `#` or the end of the string.
 fn redact_query_secrets(s: &str) -> String {
+    let is_name_char = |c: char| c.is_ascii_alphanumeric() || "_.-[]".contains(c);
     let mut out = String::with_capacity(s.len());
-    let mut start = 0;
-    let ends = s.match_indices(['?', '&', '#']).map(|(i, _)| i);
-    for end in ends.chain(std::iter::once(s.len())) {
-        let pair = &s[start..end];
-        match pair.split_once('=') {
-            Some((name, _)) if is_secret_key(name) => {
-                out.push_str(name);
-                out.push('=');
-                out.push_str(REDACTED);
-            }
-            _ => out.push_str(pair),
+    let mut pos = 0;
+    while let Some(found) = s[pos..].find(['?', '&']) {
+        // The delimiters are ASCII, so these offsets are char boundaries.
+        let name_start = pos + found + 1;
+        out.push_str(&s[pos..name_start]);
+        let rest = &s[name_start..];
+        let name_len = rest.find(|c| !is_name_char(c)).unwrap_or(rest.len());
+        let name = &rest[..name_len];
+        if name_len > 0 && rest[name_len..].starts_with('=') && is_secret_key(name) {
+            let value_start = name_start + name_len + 1;
+            let value_end = s[value_start..]
+                .find(['&', '#'])
+                .map_or(s.len(), |end| value_start + end);
+            out.push_str(name);
+            out.push('=');
+            out.push_str(REDACTED);
+            pos = value_end;
+        } else {
+            pos = name_start;
         }
-        // The delimiters are ASCII, so `end + 1` is a char boundary.
-        out.push_str(&s[end..(end + 1).min(s.len())]);
-        start = end + 1;
     }
+    out.push_str(&s[pos..]);
     out
 }
 
@@ -176,6 +185,26 @@ mod tests {
                 "macro":"https://x.example/?token=<redacted>",
                 "plain":"https://x.example/path","text":"a & b ? c","access":"a=1&b=2"}]})
         );
+
+        for (input, expected) in [
+            (
+                "https://x.example/token=abc/path?x=1",
+                "https://x.example/token=abc/path?x=1",
+            ),
+            (
+                "https://x.example/token=abc/path?x=1&secret=s",
+                "https://x.example/token=abc/path?x=1&secret=<redacted>",
+            ),
+            ("Tap & Hold", "Tap & Hold"),
+            ("a&token=x", "a&token=<redacted>"),
+            ("?token=a?b&c=1", "?token=<redacted>&c=1"),
+            ("?my-token[0]=a#f", "?my-token[0]=<redacted>#f"),
+            ("?to ken=a&=b", "?to ken=a&=b"),
+        ] {
+            let mut v = json!(input);
+            redact_secrets(&mut v);
+            assert_eq!(v, json!(expected), "{input}");
+        }
     }
 
     #[test]

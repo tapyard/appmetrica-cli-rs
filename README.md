@@ -93,7 +93,8 @@ the default host `https://api.appmetrica.yandex.ru`. Proxies from `HTTPS_PROXY`/
   `{"columns":[…],"rows":[[…],…],"totals":[…]|null,"meta":{"footer":[…]}}`.
 - **`--raw`**: the API body, pretty-printed.
 
-Keys and columns keep the order the API sends them in.
+Keys and columns keep the order the API sends them in, except `apps`, whose TSV/JSON columns are
+fixed: `id`, `name`, `permission`, `time_zone_name`, `create_date`.
 
 **Secrets and app fields.** Every JSON body, in every mode, passes a secrets filter: the value of
 any key named `api_key128`, `import_token`, `post_api_key`, or containing `token`, `secret`,
