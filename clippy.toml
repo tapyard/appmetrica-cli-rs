@@ -1,0 +1,21 @@
+# GET only: every non-GET HTTP verb (and the generic `run`) is banned crate-wide.
+disallowed-methods = [
+    { path = "ureq::Agent::post", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::Agent::put", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::Agent::patch", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::Agent::delete", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::Agent::head", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::Agent::options", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::Agent::connect", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::Agent::trace", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::Agent::run", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::post", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::put", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::patch", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::delete", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::head", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::options", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::connect", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::trace", reason = "the CLI is read-only: use GET through client.rs" },
+    { path = "ureq::run", reason = "the CLI is read-only: use GET through client.rs" },
+]

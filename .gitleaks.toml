@@ -1,0 +1,10 @@
+title = "appmetrica-cli-rs gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "owner-product-name"
+description = "Name of a private product that must not appear in this public repository"
+# Written with a character class so this config does not match itself.
+regex = '''(?i)l[o]{2}ky'''
