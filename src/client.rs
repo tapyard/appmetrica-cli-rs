@@ -131,7 +131,8 @@ fn parse_body(response: &mut Response<ureq::Body>) -> Result<Value, AppError> {
     Ok(value)
 }
 
-/// The API's `message` field, or a short excerpt of the body (secrets filtered) when there is none.
+/// The API's `errors[].message` texts joined by `; ` (they name the rejected value), else its
+/// `message` field, else a short excerpt of the body; secrets filtered first.
 fn api_message(response: &mut Response<ureq::Body>) -> String {
     let text = response
         .body_mut()
@@ -140,12 +141,22 @@ fn api_message(response: &mut Response<ureq::Body>) -> String {
         .read_to_string()
         .unwrap_or_default();
     let message = match serde_json::from_str::<Value>(&text) {
-        Ok(Value::Object(map)) if map.get("message").is_some_and(Value::is_string) => {
-            map["message"].as_str().unwrap_or_default().to_string()
-        }
         Ok(mut value) => {
             redact_secrets(&mut value);
-            value.to_string()
+            let errors: Vec<&str> = value
+                .get("errors")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|e| e.get("message").and_then(Value::as_str))
+                .collect();
+            if !errors.is_empty() {
+                errors.join("; ")
+            } else if let Some(message) = value.get("message").and_then(Value::as_str) {
+                message.to_string()
+            } else {
+                value.to_string()
+            }
         }
         Err(_) => text,
     };

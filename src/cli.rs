@@ -6,6 +6,9 @@ Examples:
   appmetrica-cli-rs apps
   appmetrica-cli-rs app 1234567
   appmetrica-cli-rs events-list --app 1234567
+  appmetrica-cli-rs report --app 1234567 -m ym:ce:allEvents,ym:ce:devices -d ym:ce:eventLabel --accuracy full
+  appmetrica-cli-rs catalog cr --grep version
+  appmetrica-cli-rs guide filters
   appmetrica-cli-rs get /management/v1/application/1234567
   appmetrica-cli-rs get /stat/v1/data --param ids=1234567 --param metrics=ym:ce:allEvents";
 
@@ -33,7 +36,7 @@ pub struct Global {
     /// API host (or APPMETRICA_HOST, or host in config.toml)
     #[arg(long, global = true, value_name = "URL")]
     pub host: Option<String>,
-    /// Suppress footer and warnings (sampling and truncation warnings stay)
+    /// Suppress footer and notes (sampling and truncation warnings stay); unknown-id warnings always print
     #[arg(short, long, global = true)]
     pub quiet: bool,
 }
@@ -98,6 +101,21 @@ Examples:
   appmetrica-cli-rs drill --app 1234567 -m ym:ce:allEvents -d ym:ce:eventLabel,ym:ce:paramsLevel1
   appmetrica-cli-rs drill --app 1234567 -m ym:ce:allEvents -d ym:ce:eventLabel,ym:ce:paramsLevel1 --parent-id '[\"Purchase_\"]'")]
     Drill(DrillArgs),
+    /// Offline list of metric and dimension ids, or of Logs tables and fields
+    #[command(
+        args_conflicts_with_subcommands = true,
+        after_help = "\
+Examples:
+  appmetrica-cli-rs catalog cr --grep version
+  appmetrica-cli-rs catalog logs events"
+    )]
+    Catalog(CatalogArgs),
+    /// Offline usage guide: ids, filters, recipes, exit codes
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs guide
+  appmetrica-cli-rs guide filters")]
+    Guide(GuideArgs),
     /// Logs API commands
     #[command(after_help = "\
 Examples:
@@ -218,13 +236,46 @@ pub struct DrillArgs {
     pub parent_id: Option<String>,
 }
 
+#[derive(Args)]
+pub struct CatalogArgs {
+    /// Namespace, e.g. ce or cr (all when omitted)
+    #[arg(value_name = "NS")]
+    pub ns: Option<String>,
+    /// Keep ids whose id, title or description contains this text (case-insensitive)
+    #[arg(long, value_name = "TEXT")]
+    pub grep: Option<String>,
+    #[command(subcommand)]
+    pub command: Option<CatalogCommand>,
+}
+
+#[derive(Subcommand)]
+pub enum CatalogCommand {
+    /// Logs export tables, or the fields of one table
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs catalog logs
+  appmetrica-cli-rs catalog logs events")]
+    Logs {
+        /// Table name, e.g. events (all tables when omitted)
+        #[arg(value_name = "TABLE")]
+        table: Option<String>,
+    },
+}
+
+#[derive(Args)]
+pub struct GuideArgs {
+    /// One section: filters, logs, crashes or install (the whole guide when omitted)
+    #[arg(value_name = "TOPIC")]
+    pub topic: Option<String>,
+}
+
 #[derive(Subcommand)]
 pub enum AuthCommand {
     /// Store a token read from one line of stdin
     #[command(after_help = "\
 Examples:
   appmetrica-cli-rs auth set < token.txt
-  printf '%s\\n' \"$TOKEN\" | appmetrica-cli-rs auth set")]
+  appmetrica-cli-rs auth set <<< \"$TOKEN\"")]
     Set,
     /// Show token source, scope and expiry, then check access
     #[command(after_help = "\

@@ -1,0 +1,116 @@
+use assert_cmd::Command;
+use tempfile::TempDir;
+
+fn offline(home: &TempDir) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_appmetrica-cli-rs"));
+    for var in ["APPMETRICA_TOKEN", "APPMETRICA_HOST", "APPMETRICA_APP"] {
+        cmd.env_remove(var);
+    }
+    cmd.env("XDG_CONFIG_HOME", home.path())
+        .env("APPDATA", home.path())
+        .env("HOME", home.path());
+    cmd
+}
+
+fn guide(args: &[&str]) -> String {
+    let home = TempDir::new().unwrap();
+    let out = offline(&home).arg("guide").args(args).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    text(&out.stdout)
+}
+
+#[test]
+fn guide_offline() {
+    let whole = guide(&[]);
+    let lines = whole.lines().count();
+    assert!((80..=120).contains(&lines), "{lines} lines");
+    for topic in [
+        "## Filters",
+        "## Logs",
+        "## Crashes",
+        "## Install",
+        "## Exit codes",
+    ] {
+        assert!(whole.contains(topic), "{topic}");
+    }
+    // Recipes use the placeholder app id only.
+    assert!(whole.contains("--app 1234567"));
+    for line in whole.lines().filter(|l| l.contains("--app ")) {
+        assert!(line.contains("--app 1234567"), "{line}");
+    }
+}
+
+#[test]
+fn guide_topic_filters() {
+    let out = guide(&["filters"]);
+    assert!(out.starts_with("## Filters\n"));
+    assert!(out.contains("-f \"ym:ce:eventLabel=@'Video_'\""));
+    assert!(out.contains("'ios'"));
+    assert!(!out.contains("## Crashes"));
+    for topic in ["logs", "crashes", "install"] {
+        let section = guide(&[topic]);
+        assert!(
+            section.to_lowercase().starts_with(&format!("## {topic}")),
+            "{section}"
+        );
+        assert!(section.contains("later release"), "{topic}");
+    }
+}
+
+#[test]
+fn guide_unknown_topic_exit_2() {
+    let home = TempDir::new().unwrap();
+    let out = offline(&home).args(["guide", "nope"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(
+        text(&out.stderr),
+        "error: usage: unknown guide topic `nope`\nhint: topics: filters, logs, crashes, install\n"
+    );
+}
+
+#[test]
+fn help_has_example() {
+    let home = TempDir::new().unwrap();
+    for path in [
+        &[][..],
+        &["auth"],
+        &["auth", "set"],
+        &["auth", "status"],
+        &["auth", "logout"],
+        &["auth", "login"],
+        &["apps"],
+        &["app"],
+        &["app", "categories"],
+        &["partners"],
+        &["events-list"],
+        &["certs"],
+        &["report"],
+        &["series"],
+        &["drill"],
+        &["catalog"],
+        &["catalog", "logs"],
+        &["guide"],
+        &["logs"],
+        &["logs", "status"],
+        &["get"],
+    ] {
+        let out = offline(&home).args(path).arg("--help").output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{path:?}");
+        let help = text(&out.stdout);
+        let block = help
+            .split_once("\nExamples:\n")
+            .unwrap_or_else(|| panic!("{path:?}: no Examples block\n{help}"))
+            .1;
+        let lines: Vec<&str> = block.lines().take_while(|l| !l.is_empty()).collect();
+        assert!(!lines.is_empty(), "{path:?}");
+        for line in lines {
+            assert!(line.starts_with("  appmetrica-cli-rs "), "{path:?}: {line}");
+        }
+    }
+    let main = text(&offline(&home).arg("--help").output().unwrap().stdout);
+    assert!(main.contains("\n  appmetrica-cli-rs report --app 1234567 "));
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
