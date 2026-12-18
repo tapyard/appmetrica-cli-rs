@@ -6,6 +6,9 @@ Examples:
   appmetrica-cli-rs apps
   appmetrica-cli-rs app 1234567
   appmetrica-cli-rs events-list --app 1234567
+  appmetrica-cli-rs report --app 1234567 -m ym:ce:allEvents,ym:ce:devices -d ym:ce:eventLabel --accuracy full
+  appmetrica-cli-rs catalog cr --grep version
+  appmetrica-cli-rs guide filters
   appmetrica-cli-rs get /management/v1/application/1234567
   appmetrica-cli-rs get /stat/v1/data --param ids=1234567 --param metrics=ym:ce:allEvents";
 
@@ -17,6 +20,45 @@ pub struct Cli {
     pub global: Global,
     #[command(subcommand)]
     pub command: Command,
+}
+
+impl Cli {
+    /// Parses the command line; `-m`/`-d` lists are split on commas outside `{'…'}` fills.
+    pub fn parse_args() -> Cli {
+        let mut cli = Cli::parse();
+        let query = match &mut cli.command {
+            Command::Report(a) => Some(&mut a.query),
+            Command::Series(a) => Some(&mut a.query),
+            Command::Drill(a) => Some(&mut a.query),
+            _ => None,
+        };
+        if let Some(q) = query {
+            q.metrics = split_ids(&q.metrics);
+            q.dimensions = split_ids(&q.dimensions);
+        }
+        cli
+    }
+}
+
+/// Splits each value on commas, except inside a `{'…'}` fill, whose payload may hold commas.
+pub fn split_ids(values: &[String]) -> Vec<String> {
+    let mut ids = Vec::new();
+    for value in values {
+        let (mut start, mut in_fill) = (0, false);
+        let b = value.as_bytes();
+        for i in 0..b.len() {
+            if in_fill {
+                in_fill = !(b[i] == b'}' && i > 0 && b[i - 1] == b'\'');
+            } else if b[i..].starts_with(b"{'") {
+                in_fill = true;
+            } else if b[i] == b',' {
+                ids.push(value[start..i].to_string());
+                start = i + 1;
+            }
+        }
+        ids.push(value[start..].to_string());
+    }
+    ids
 }
 
 #[derive(Args)]
@@ -33,7 +75,7 @@ pub struct Global {
     /// API host (or APPMETRICA_HOST, or host in config.toml)
     #[arg(long, global = true, value_name = "URL")]
     pub host: Option<String>,
-    /// Suppress footer and warnings (sampling and truncation warnings stay)
+    /// Suppress footer and notes (sampling and truncation warnings stay); unknown-id warnings always print
     #[arg(short, long, global = true)]
     pub quiet: bool,
 }
@@ -98,6 +140,18 @@ Examples:
   appmetrica-cli-rs drill --app 1234567 -m ym:ce:allEvents -d ym:ce:eventLabel,ym:ce:paramsLevel1
   appmetrica-cli-rs drill --app 1234567 -m ym:ce:allEvents -d ym:ce:eventLabel,ym:ce:paramsLevel1 --parent-id '[\"Purchase_\"]'")]
     Drill(DrillArgs),
+    /// Offline list of metric and dimension ids, or of Logs tables and fields
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs catalog cr --grep version
+  appmetrica-cli-rs catalog logs events")]
+    Catalog(CatalogArgs),
+    /// Offline usage guide: ids, filters, recipes, exit codes
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs guide
+  appmetrica-cli-rs guide filters")]
+    Guide(GuideArgs),
     /// Logs API commands
     #[command(after_help = "\
 Examples:
@@ -120,16 +174,10 @@ Examples:
 #[derive(Args)]
 pub struct QueryArgs {
     /// Metric ids, comma-separated (e.g. ym:ce:allEvents,ym:ce:devices)
-    #[arg(
-        short,
-        long,
-        value_name = "IDS",
-        value_delimiter = ',',
-        required = true
-    )]
+    #[arg(short, long, value_name = "IDS", required = true)]
     pub metrics: Vec<String>,
     /// Dimension ids, comma-separated (e.g. ym:ce:eventLabel)
-    #[arg(short, long, value_name = "IDS", value_delimiter = ',')]
+    #[arg(short, long, value_name = "IDS")]
     pub dimensions: Vec<String>,
     /// Filter expression, sent verbatim (e.g. "ym:ce:eventLabel=@'Video_'")
     #[arg(short, long, value_name = "EXPR")]
@@ -218,13 +266,46 @@ pub struct DrillArgs {
     pub parent_id: Option<String>,
 }
 
+#[derive(Args)]
+pub struct CatalogArgs {
+    /// Namespace, e.g. ce or cr (all when omitted)
+    #[arg(value_name = "NS")]
+    pub ns: Option<String>,
+    /// Keep ids whose id, title or description contains this text (case-insensitive)
+    #[arg(long, value_name = "TEXT")]
+    pub grep: Option<String>,
+    #[command(subcommand)]
+    pub command: Option<CatalogCommand>,
+}
+
+#[derive(Subcommand)]
+pub enum CatalogCommand {
+    /// Logs export tables, or the fields of one table
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs catalog logs
+  appmetrica-cli-rs catalog logs events")]
+    Logs {
+        /// Table name, e.g. events (all tables when omitted)
+        #[arg(value_name = "TABLE")]
+        table: Option<String>,
+    },
+}
+
+#[derive(Args)]
+pub struct GuideArgs {
+    /// One section: filters, logs, crashes or install (the whole guide when omitted)
+    #[arg(value_name = "TOPIC")]
+    pub topic: Option<String>,
+}
+
 #[derive(Subcommand)]
 pub enum AuthCommand {
     /// Store a token read from one line of stdin
     #[command(after_help = "\
 Examples:
   appmetrica-cli-rs auth set < token.txt
-  printf '%s\\n' \"$TOKEN\" | appmetrica-cli-rs auth set")]
+  appmetrica-cli-rs auth set <<< \"$TOKEN\"")]
     Set,
     /// Show token source, scope and expiry, then check access
     #[command(after_help = "\
@@ -304,6 +385,19 @@ mod tests {
     #[test]
     fn cli_is_consistent() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn ids_split_outside_fills() {
+        let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(split_ids(&v(&["a,b", "c"])), v(&["a", "b", "c"]));
+        assert_eq!(
+            split_ids(&v(&["ym:ce2:sumParamValues{'a,b'},ym:ce:allEvents"])),
+            v(&["ym:ce2:sumParamValues{'a,b'}", "ym:ce:allEvents"])
+        );
+        assert_eq!(split_ids(&v(&["a,,b"])), v(&["a", "", "b"]));
+        // An unclosed fill keeps the rest together.
+        assert_eq!(split_ids(&v(&["x{'a,b"])), v(&["x{'a,b"]));
     }
 
     #[test]

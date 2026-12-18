@@ -13,6 +13,7 @@ import html.parser
 import os
 import re
 import sys
+import tempfile
 import urllib.request
 
 DOCS = "https://appmetrica.yandex.com/docs/en/"
@@ -321,11 +322,20 @@ def build_logs(fetch_page):
 
 
 def write_atomic(path, header, rows):
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        f.write(tsv(header))
-        f.writelines(tsv(r) for r in rows)
-    os.replace(tmp, path)
+    """Writes a private temp file next to `path`, then renames it over `path`; concurrent runs
+    never share a temp file, and a failed write leaves `path` untouched and no temp file."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path),
+                               prefix="." + os.path.basename(path) + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(tsv(header))
+            f.writelines(tsv(r) for r in rows)
+        os.chmod(tmp, os.stat(path).st_mode & 0o777 if os.path.exists(path) else 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
 
 
 def main(argv=None):
