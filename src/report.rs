@@ -1,7 +1,7 @@
 //! Reporting API (`report`, `series`, `drill`): query parameters and the tables built from the
 //! three response shapes, with honest footers.
 
-use chrono::{Datelike, Days, Months, NaiveDate};
+use chrono::{Datelike, Days, Months, NaiveDate, NaiveTime};
 use serde_json::Value;
 
 use crate::cli::{Group, PageArgs, QueryArgs};
@@ -375,10 +375,16 @@ fn label(start: &str, group: Group) -> Option<String> {
         return Some(date.to_string());
     }
     let sep = start.get(10..11)?;
-    let hour = start.get(11..13)?;
+    // The time is `HH`, `HH:MM` or `HH:MM:SS` with a two-digit hour 00–23.
+    let time = start.get(11..)?;
+    let hour = time.get(..2)?;
     let valid = (sep == " " || sep == "T")
         && hour.bytes().all(|b| b.is_ascii_digit())
-        && hour.parse::<u8>().is_ok_and(|h| h < 24);
+        && hour.parse::<u8>().is_ok_and(|h| h < 24)
+        && (time.len() == 2
+            || ["%H:%M", "%H:%M:%S"]
+                .iter()
+                .any(|f| NaiveTime::parse_from_str(time, f).is_ok() && time.as_bytes()[2] == b':'));
     valid.then(|| format!("{date} {hour}:00"))
 }
 
@@ -515,6 +521,10 @@ mod tests {
         assert!(bad(json!([["2026-12-09", "2026-12-09", "x"]]), Group::Day));
         // Hourly labels need a real hour.
         for start in [
+            "2026-12-09 123:00:00",
+            "2026-12-09 024:00:00",
+            "2026-12-09 12:99:00",
+            "2026-12-09 12x",
             "2026-12-09 99:00:00",
             "2026-12-09 24:00:00",
             "2026-12-09",
@@ -523,7 +533,9 @@ mod tests {
             assert!(bad(json!([[start, start]]), Group::Hour), "{start}");
         }
         assert!(bad(json!(["2026-13-01"]), Group::Day));
-        assert!(!bad(json!(["2026-12-09T23:00:00"]), Group::Hour));
+        for start in ["2026-12-09T23:00:00", "2026-12-09 23:00", "2026-12-09 23"] {
+            assert!(!bad(json!([start]), Group::Hour), "{start}");
+        }
     }
 
     #[test]

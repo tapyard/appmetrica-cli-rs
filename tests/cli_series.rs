@@ -385,7 +385,13 @@ fn series_malformed_interval_pair_exit_7() {
 #[test]
 fn series_malformed_interval_hour_exit_7() {
     let hours = ["2026-12-09 07:00", "2026-12-09 08:00"];
-    for bad in ["2026-12-09 99:00:00", "2026-12-09 ab:00:00", "2026-12-09"] {
+    for bad in [
+        "2026-12-09 99:00:00",
+        "2026-12-09 ab:00:00",
+        "2026-12-09",
+        "2026-12-09 123:00:00",
+        "2026-12-09 024:00:00",
+    ] {
         let mut body = r#gen::bytime(13, &[], &[ALL], 1, "hour", &hours, true);
         body["time_intervals"][1] = json!([bad, "2026-12-09 08:59:59"]);
         assert_unexpected(&body, &["-m", ALL, "--group", "hour"]);
