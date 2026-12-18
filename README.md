@@ -8,7 +8,110 @@ exports, crashes and app management data, printed as compact TSV or JSON.
 **Read-only.** The CLI sends only HTTP `GET` requests; it has no command that creates, changes or
 deletes anything. The Post API has no read endpoints and is not covered.
 
-**Status:** under development; no release yet.
+**Status:** under development; no release yet. Management commands, `logs status` and `get` work
+today; reports, Logs exports and crashes come next.
+
+## Install
+
+From source (Rust 1.89 or newer):
+
+```sh
+cargo install --git https://github.com/tapyard/appmetrica-cli-rs --locked
+```
+
+## Token
+
+The CLI needs a Yandex OAuth token with the `appmetrica:read` scope. It looks in two places, first
+hit wins:
+
+1. the `APPMETRICA_TOKEN` environment variable;
+2. the token file written by `appmetrica-cli-rs auth set` (in the config directory below).
+
+```sh
+appmetrica-cli-rs auth set < token.txt   # reads one line from stdin, writes token.json (0600)
+appmetrica-cli-rs auth status            # source, scope, expiry, then checks access
+appmetrica-cli-rs auth logout            # deletes the token file
+appmetrica-cli-rs auth login             # how to get a token by hand
+```
+
+No command prints the token.
+
+## Config
+
+`config.toml` in the config directory:
+
+| OS | Config directory |
+|---|---|
+| macOS, Linux | `$XDG_CONFIG_HOME/appmetrica-cli-rs/`, else `~/.config/appmetrica-cli-rs/` |
+| Windows | `%APPDATA%\appmetrica-cli-rs\` |
+
+```toml
+default_app = 1234567
+host = "https://api.appmetrica.yandex.ru"
+```
+
+Precedence: flag, then environment (`APPMETRICA_APP`, `APPMETRICA_HOST`), then `config.toml`, then
+the default host `https://api.appmetrica.yandex.ru`. Proxies from `HTTPS_PROXY`/`ALL_PROXY`/
+`NO_PROXY` are followed; `APPMETRICA_NO_PROXY=1` bypasses them.
+
+## Global flags
+
+| Flag | Meaning |
+|---|---|
+| `--app <ID>` | Application id (or `APPMETRICA_APP`, or `default_app`) |
+| `--json` | Columnar JSON instead of TSV |
+| `--raw` | The API body as pretty JSON, secrets filtered |
+| `--host <URL>` | API host |
+| `-q`, `--quiet` | No footer line, no warnings |
+
+## Commands
+
+| Command | API | Example |
+|---|---|---|
+| `apps` | `GET /management/v1/applications` | `appmetrica-cli-rs apps` |
+| `app [<ID>]` | `GET /management/v1/application/{id}` | `appmetrica-cli-rs app 1234567` |
+| `app categories` | `GET /management/v1/metadata/application/categories` | `appmetrica-cli-rs app categories` |
+| `partners` | `GET /management/v1/tracking/partners` | `appmetrica-cli-rs partners` |
+| `events-list` | `GET /v1/traffic/sources/events` | `appmetrica-cli-rs events-list --app 1234567` |
+| `certs` | `GET /management/v1/application/{id}/events_certs_fingerprints/android` | `appmetrica-cli-rs certs --app 1234567` |
+| `logs status` | `GET /management/v1/logsapi/status` | `appmetrica-cli-rs logs status` |
+| `get <PATH>` | any GET | `appmetrica-cli-rs get /stat/v1/data --param ids=1234567 --param metrics=ym:ce:allEvents` |
+| `auth set\|status\|logout\|login` | — | `appmetrica-cli-rs auth status` |
+
+`app` takes the id as an argument, else `--app`, `APPMETRICA_APP` or `default_app`. Every command
+has examples in `--help`.
+
+## Output
+
+- **TSV** (default): a header line, one line per row, then one footer line starting with `# `
+  (for example `# rows: 20 of 40` when the API returned fewer rows than it counts). Inside cells a
+  backslash is written as `\\`, a tab as `\t`, a line feed as `\n` and a carriage return as `\r`,
+  so every backslash starts an escape. Empty cell = no value. Whole numbers have no `.0`.
+- **`--json`**: one object, rows as arrays:
+  `{"columns":[…],"rows":[[…],…],"totals":[…]|null,"meta":{"footer":[…]}}`.
+- **`--raw`**: the API body, pretty-printed.
+
+**Secrets and app fields.** Every JSON body, in every mode, passes a secrets filter: the value of
+any key named `api_key128`, `import_token`, `post_api_key`, or containing `token`, `secret`,
+`password`, `apikey` or `api_key` (any case) becomes `"<redacted>"`. App objects from `apps` and
+`app` additionally keep only a fixed list of fields (`id`, `name`, `owner_login`, `permission`,
+`permission_date`, `time_zone_name`, `time_zone_offset`, `create_date`, `bundle_id`, `category`,
+`label`, `label_id`, `gdpr_agreement_accepted`, `hide_address`, `features`), also with `--raw`.
+`get` applies the secrets filter only.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | OK |
+| 2 | Usage error (bad flags, missing app id, bad config file) |
+| 3 | No token, invalid token or no access |
+| 4 | The API rejected the request |
+| 5 | Quota exceeded (after retries) |
+| 6 | Export still preparing: run the same command again |
+| 7 | Network error or unexpected response |
+
+Errors go to stderr as `error: <kind>: <message>`, often followed by `hint: <what to do>`.
 
 ## License
 

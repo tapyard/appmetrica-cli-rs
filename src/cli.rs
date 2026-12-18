@@ -3,6 +3,9 @@ use clap::{Args, Parser, Subcommand};
 const MAIN_EXAMPLES: &str = "\
 Examples:
   appmetrica-cli-rs auth status
+  appmetrica-cli-rs apps
+  appmetrica-cli-rs app 1234567
+  appmetrica-cli-rs events-list --app 1234567
   appmetrica-cli-rs get /management/v1/application/1234567
   appmetrica-cli-rs get /stat/v1/data --param ids=1234567 --param metrics=ym:ce:allEvents";
 
@@ -47,6 +50,48 @@ Examples:
         #[command(subcommand)]
         command: AuthCommand,
     },
+    /// List the apps the token can read
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs apps
+  appmetrica-cli-rs apps --json
+  appmetrica-cli-rs apps --raw")]
+    Apps,
+    /// Show one app's settings as field/value rows
+    #[command(
+        args_conflicts_with_subcommands = true,
+        after_help = "\
+Examples:
+  appmetrica-cli-rs app 1234567
+  appmetrica-cli-rs app --app 1234567 --json
+  appmetrica-cli-rs app categories"
+    )]
+    App(AppArgs),
+    /// List tracking partners
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs partners
+  appmetrica-cli-rs partners --json")]
+    Partners,
+    /// List the app's custom event names known to AppMetrica
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs events-list --app 1234567
+  appmetrica-cli-rs events-list --app 1234567 --limit 5000 --json")]
+    EventsList(EventsListArgs),
+    /// List the app's Android certificate fingerprints
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs certs --app 1234567")]
+    Certs,
+    /// Logs API commands
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs logs status")]
+    Logs {
+        #[command(subcommand)]
+        command: LogsCommand,
+    },
     /// GET any API path; prints the body after the secrets filter
     #[command(after_help = "\
 Examples:
@@ -81,6 +126,42 @@ Examples:
 Examples:
   appmetrica-cli-rs auth login")]
     Login,
+}
+
+#[derive(Args)]
+pub struct AppArgs {
+    /// Application id (overrides --app, APPMETRICA_APP and default_app)
+    #[arg(value_name = "ID")]
+    pub id: Option<u64>,
+    #[command(subcommand)]
+    pub command: Option<AppCommand>,
+}
+
+#[derive(Args)]
+pub struct EventsListArgs {
+    /// Most event names to return (the API returns 20 when no limit is sent)
+    #[arg(long, default_value_t = 1000, value_name = "N")]
+    pub limit: u32,
+}
+
+#[derive(Subcommand)]
+pub enum AppCommand {
+    /// List app categories
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs app categories
+  appmetrica-cli-rs app categories --json")]
+    Categories,
+}
+
+#[derive(Subcommand)]
+pub enum LogsCommand {
+    /// Show whether the Logs API is available
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs logs status
+  appmetrica-cli-rs logs status --raw")]
+    Status,
 }
 
 #[derive(Args)]

@@ -3,11 +3,8 @@ mod cli;
 mod client;
 mod config;
 mod error;
-// `Table`, `render` and `Mode` serve the table commands of the next track.
-#[allow(dead_code)]
+mod mgmt;
 mod output;
-// `allowlist_app` serves the `apps`/`app` commands of the next track.
-#[allow(dead_code)]
 mod redact;
 
 use std::io::{self, IsTerminal, Write};
@@ -16,10 +13,11 @@ use std::process::ExitCode;
 use clap::Parser;
 
 use crate::auth::TokenSource;
-use crate::cli::{AuthCommand, Cli, Command, Global};
+use crate::cli::{AppCommand, AuthCommand, Cli, Command, Global, LogsCommand};
 use crate::client::Client;
 use crate::config::Settings;
 use crate::error::AppError;
+use crate::output::{Mode, Table};
 use crate::redact::redact_token;
 
 /// Everything printed on stdout is collected here and redacted before it is written.
@@ -35,10 +33,9 @@ impl Ctx {
         Ok((token, source))
     }
 
-    fn client(&mut self, global: &Global) -> Result<Client, AppError> {
-        let settings = Settings::resolve(global.host.clone(), global.app)?;
+    fn client(&mut self, settings: &Settings) -> Result<Client, AppError> {
         let (token, _) = self.token()?;
-        Ok(Client::new(&settings, token))
+        Ok(Client::new(settings, token))
     }
 }
 
@@ -85,6 +82,59 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
             AuthCommand::Login => print(ctx, auth::LOGIN_HELP),
             AuthCommand::Status => auth_status(&cli.global, ctx),
         },
+        Command::Apps => {
+            let body = fetch(ctx, &cli.global, mgmt::APPS_PATH, &[])?;
+            emit(
+                ctx,
+                &cli.global,
+                &mgmt::allowlist_apps(&body),
+                mgmt::apps_table,
+            )
+        }
+        Command::App(args) => match args.command {
+            Some(AppCommand::Categories) => {
+                let body = fetch(ctx, &cli.global, mgmt::CATEGORIES_PATH, &[])?;
+                emit(ctx, &cli.global, &body, |b| Ok(mgmt::generic_table(b)))
+            }
+            None => {
+                let settings = settings(&cli.global)?;
+                let id = require_app(args.id.or(settings.app))?;
+                let body = ctx.client(&settings)?.get_json(&mgmt::app_path(id), &[])?;
+                emit(
+                    ctx,
+                    &cli.global,
+                    &mgmt::allowlist_apps(&body),
+                    mgmt::app_table,
+                )
+            }
+        },
+        Command::Partners => {
+            let body = fetch(ctx, &cli.global, mgmt::PARTNERS_PATH, &[])?;
+            emit(ctx, &cli.global, &body, |b| Ok(mgmt::generic_table(b)))
+        }
+        Command::EventsList(args) => {
+            let settings = settings(&cli.global)?;
+            let id = require_app(settings.app)?;
+            let body = ctx.client(&settings)?.get_json(
+                mgmt::EVENTS_PATH,
+                &[("appId", id.to_string()), ("limit", args.limit.to_string())],
+            )?;
+            emit(ctx, &cli.global, &body, |b| Ok(mgmt::generic_table(b)))
+        }
+        Command::Certs => {
+            let settings = settings(&cli.global)?;
+            let id = require_app(settings.app)?;
+            let body = ctx
+                .client(&settings)?
+                .get_json(&mgmt::certs_path(id), &[])?;
+            emit(ctx, &cli.global, &body, |b| Ok(mgmt::generic_table(b)))
+        }
+        Command::Logs {
+            command: LogsCommand::Status,
+        } => {
+            let body = fetch(ctx, &cli.global, mgmt::LOGS_STATUS_PATH, &[])?;
+            emit(ctx, &cli.global, &body, |b| Ok(mgmt::generic_table(b)))
+        }
         Command::Get(args) => {
             if !args.path.starts_with('/') {
                 return Err(AppError::usage(format!(
@@ -93,7 +143,7 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
                 ))
                 .with_hint("appmetrica-cli-rs get /management/v1/applications"));
             }
-            let client = ctx.client(&cli.global)?;
+            let client = ctx.client(&settings(&cli.global)?)?;
             let query: Vec<(&str, String)> = args
                 .params
                 .iter()
@@ -105,8 +155,46 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
     }
 }
 
+fn settings(global: &Global) -> Result<Settings, AppError> {
+    Settings::resolve(global.host.clone(), global.app)
+}
+
+fn require_app(app: Option<u64>) -> Result<u64, AppError> {
+    app.ok_or_else(|| {
+        AppError::usage("no app id").with_hint("pass --app <id> or set APPMETRICA_APP")
+    })
+}
+
+fn fetch(
+    ctx: &mut Ctx,
+    global: &Global,
+    path: &str,
+    query: &[(&str, String)],
+) -> Result<serde_json::Value, AppError> {
+    ctx.client(&settings(global)?)?.get_json(path, query)
+}
+
+/// `--raw` prints `raw` (secrets filtered); otherwise the table built from it as TSV or JSON.
+fn emit(
+    ctx: &mut Ctx,
+    global: &Global,
+    raw: &serde_json::Value,
+    table: impl FnOnce(&serde_json::Value) -> Result<Table, AppError>,
+) -> Result<(), AppError> {
+    let mode = Mode::from_flags(global.json, global.raw);
+    if mode == Mode::Raw {
+        return output::render_raw(raw, &mut ctx.out).map_err(write_error);
+    }
+    let mut table = table(raw)?;
+    if global.quiet {
+        table.totals = None;
+        table.footer.clear();
+    }
+    output::render(&table, mode, &mut ctx.out).map_err(write_error)
+}
+
 fn auth_status(global: &Global, ctx: &mut Ctx) -> Result<(), AppError> {
-    let settings = Settings::resolve(global.host.clone(), global.app)?;
+    let settings = settings(global)?;
     let (token, source) = ctx.token()?;
     let status = auth::status_lines(&source, chrono::Utc::now())?;
     print(ctx, &(status.lines.join("\n") + "\n"))?;
