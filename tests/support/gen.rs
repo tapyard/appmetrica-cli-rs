@@ -141,7 +141,8 @@ const EVENTS: [&str; 5] = [
 const VERSIONS: [&str; 4] = ["2.4.0", "2.3.1", "2.5.0", "2.2.0"];
 const OSES: [(&str, &str); 2] = [("iOS", "ios"), ("Android", "android")];
 
-/// A dimension object for dimension `dim`, value number `i` (distinct for every `i`).
+/// A dimension object for dimension `dim`, value number `i` (distinct for every `i`). Free-text
+/// dimensions (event names, params) carry `name` and a null `comment`; enumerations carry `id`.
 fn dim_object(dim: &str, i: usize) -> Value {
     let pool: Vec<(&str, &str)> = if dim.contains("operatingSystem") {
         OSES.to_vec()
@@ -153,9 +154,14 @@ fn dim_object(dim: &str, i: usize) -> Value {
         vec![("value_a", "a"), ("value_b", "b"), ("value_c", "c")]
     };
     let (name, id) = pool[i % pool.len()];
-    match i / pool.len() {
-        0 => json!({ "name": name, "id": id }),
-        n => json!({ "name": format!("{name}{n}"), "id": format!("{id}{n}") }),
+    let (name, id) = match i / pool.len() {
+        0 => (name.to_string(), id.to_string()),
+        n => (format!("{name}{n}"), format!("{id}{n}")),
+    };
+    if dim.contains("eventLabel") || dim.contains("params") {
+        json!({ "name": name, "comment": null })
+    } else {
+        json!({ "id": id, "name": name })
     }
 }
 
@@ -175,7 +181,8 @@ fn metric_value(rng: &mut StdRng, metric: &str) -> Value {
     }
 }
 
-/// Meta fields shared by the three Reporting responses; `total_rows` = `rows`.
+/// Meta fields shared by the three Reporting responses; `total_rows` = `rows`. The `query` echo
+/// carries the API's default settings as the live API sends them.
 fn report_meta(
     rng: &mut StdRng,
     dims: &[&str],
@@ -195,8 +202,27 @@ fn report_meta(
             "date2": "2026-12-15",
             "limit": 100,
             "offset": 1,
-            "filters": "",
-            "timezone": "+03:00",
+            "group": "Week",
+            "benchmarks_version": "1",
+            "benchmarks_sub_industry": "false",
+            "pca_integer_intervals": "false",
+            "product_flow_type": "offer_shown",
+            "auto_group_size": "1",
+            "pca_intervals_length": "0",
+            "inactivity_window": "7",
+            "installation_attribution": "appmetrica",
+            "funnel_window": "",
+            "event_attribution": "last_appmetrica",
+            "product_flow_type_to": "offer_shown",
+            "inapp_revenue_type": "one_time_purchase",
+            "quantile": "50",
+            "product_flow_status": "success",
+            "from": "0",
+            "currency": "XXX",
+            "to": "0",
+            "funnel_pattern": "",
+            "funnel_restriction": "",
+            "profile_attribute_id": "0",
         },
         "data": [],
         "total_rows": rows,
@@ -272,9 +298,10 @@ pub fn drilldown(
     Value::Object(body)
 }
 
-/// `GET /stat/v1/data/bytime` shape: `series` series × `labels.len()` intervals; `query.date1`
-/// and `date2` are the first and last label's date, `group` is echoed. With `intervals`, a
-/// `time_intervals` array of `[start, end]` pairs is added (its presence is unverified live).
+/// `GET /stat/v1/data/bytime` shape: `series` series × `labels.len()` intervals. `labels` are the
+/// interval starts as the CLI prints them (`YYYY-MM-DD`, or `YYYY-MM-DD HH:00` for hours);
+/// `time_intervals` holds `[start, end]` pairs as the live API sends them, `query.date1`/`date2`
+/// are the first and last label's date and `total_rows` counts intervals (as live).
 pub fn bytime(
     seed: u64,
     dims: &[&str],
@@ -282,17 +309,16 @@ pub fn bytime(
     series: usize,
     group: &str,
     labels: &[&str],
-    intervals: bool,
 ) -> Value {
     let mut rng = StdRng::seed_from_u64(seed);
-    let mut body = report_meta(&mut rng, dims, metrics, series, false);
+    let mut body = report_meta(&mut rng, dims, metrics, labels.len(), false);
     let query = body["query"].as_object_mut().unwrap();
     query.insert("date1".into(), json!(&labels[0][..10]));
     query.insert("date2".into(), json!(&labels[labels.len() - 1][..10]));
     query.insert("group".into(), json!(group));
+    query.insert("auto_group_type".into(), json!(group));
     query.remove("limit");
     query.remove("offset");
-    query.remove("sort");
     let mut totals = vec![vec![0.0; labels.len()]; metrics.len()];
     let data: Vec<Value> = (0..series)
         .map(|i| {
@@ -314,21 +340,25 @@ pub fn bytime(
         .collect();
     body.insert("data".into(), json!(data));
     body.insert("totals".into(), json!(totals));
+    body.insert("totals_collapsed".into(), json!(false));
     body.remove("min");
     body.remove("max");
-    if intervals {
-        let pairs: Vec<Value> = labels
-            .iter()
-            .map(|l| {
-                let start = if l.len() > 10 {
-                    format!("{l}:00")
-                } else {
-                    l.to_string()
-                };
-                json!([start, start])
-            })
-            .collect();
-        body.insert("time_intervals".into(), json!(pairs));
-    }
+    let intervals: Vec<Value> = labels
+        .iter()
+        .enumerate()
+        .map(|(t, start)| {
+            if start.len() > 10 {
+                json!([format!("{start}:00"), format!("{}:59:59", &start[..13])])
+            } else {
+                // Days and partial weeks/months end the day before the next start.
+                let end = labels.get(t + 1).map_or(start.to_string(), |next| {
+                    let next = chrono::NaiveDate::parse_from_str(next, "%Y-%m-%d").unwrap();
+                    next.pred_opt().unwrap().to_string()
+                });
+                json!([start, end])
+            }
+        })
+        .collect();
+    body.insert("time_intervals".into(), json!(intervals));
     Value::Object(body)
 }

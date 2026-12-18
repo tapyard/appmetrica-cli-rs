@@ -37,3 +37,60 @@ endpoint, all through the CLI.
 
 `auth status` (which requests `GET /management/v1/applications`) succeeded; with a token from
 `APPMETRICA_TOKEN` it reports scope and expiry as `unknown` (the token string carries neither).
+
+## Reporting — probed 2026-12-19
+
+Host `https://api.appmetrica.yandex.ru`, a token with the `appmetrica:read` scope, one-day
+periods, `limit=1` for the id checks. 182 requests in total (including the CLI's automatic
+retries of HTTP 503), all GET through the CLI or a read-only local comparison.
+
+### Response shapes
+
+| Endpoint | Top-level fields seen | Rows |
+|---|---|---|
+| `GET /stat/v1/data` | `query`, `data`, `total_rows`, `total_rows_rounded`, `sampled`, `sample_share`, `sample_size`, `sample_space`, `data_lag`, `totals`, `min`, `max`, `contains_sensitive_data` | `{"dimensions":[{…}],"metrics":[number]}` |
+| `GET /stat/v1/data/drilldown` | same as `/data` | `{"dimension":{…},"expand":bool,"metrics":[number]}` |
+| `GET /stat/v1/data/bytime` | as `/data` without `min`/`max`, plus `time_intervals` and `totals_collapsed` (bool); `totals` is `number[][]` (metric → interval) | `{"dimensions":[{…}],"metrics":[[number]]}` (metric → interval) |
+
+- **`time_intervals` is present** for `group=day` and `group=hour`: an array of `[start, end]`
+  string pairs, one per interval, in the same order as each series' values. Day:
+  `["YYYY-MM-DD","YYYY-MM-DD"]`; hour: `["YYYY-MM-DD HH:00:00","YYYY-MM-DD HH:59:59"]`. Week
+  and month were not probed. The CLI labels the time axis from the interval starts only (the
+  computed-from-dates path was removed); a body without `time_intervals` is an unexpected
+  response (exit 7).
+- **bytime `total_rows` counts time intervals, not series:** 1 series over 1 day → 1, 1 series
+  over 24 hours → 24, 2 and 3 series over 2 days → 2. The number of series left out by
+  `top_keys` is therefore not in the body, and `top_keys` is not echoed in `query`.
+- **bytime splits by the first dimension only:** with two dimensions requested, every series
+  carried one dimension object (the first dimension's value) while `query.dimensions` echoed
+  both. The CLI renders the split it got and says so in the footer
+  (`split by <dim> only: the API returned 1 of 2 dimensions`, kept under `-q`).
+- Dimension objects: free-text dimensions (`eventLabel`, `paramsLevel1`) came as
+  `{"name":string,"comment":null}` with no `id`; enumerations (`operatingSystemInfo`) as
+  `{"id":string,"name":string}`. Drilldown accepted the `name` in `parent_id` for a dimension
+  without `id`, as the reference says; the CLI's `id` column shows `id`, else `name`.
+- `query` echoes `ids`, `dimensions`, `metrics`, `sort`, `date1`, `date2` (resolved dates),
+  `limit`/`offset` (not for bytime), `group`, and about twenty settings with their defaults
+  (`currency`, `quantile`, `inactivity_window`, `event_attribution`, …; bytime adds
+  `auto_group_type`). Unsent `filters`/`timezone` were absent.
+- In every probed body `total_rows_rounded` was `false`, `sampled` was `false` with
+  `sample_share` 1 (also without `accuracy`), and `data_lag` was 0.
+- Errors: HTTP 400 with the message in Russian when no `lang` is sent, the code inside the text,
+  e.g. `Неверно указана метрика, значение: ym:ce:events, код ошибки: 4002`.
+
+### Ids (probe 2)
+
+| Group | Checked | Worked | Notes |
+|---|---|---|---|
+| Typical ids (`ym:ce:allEvents`, `users`, `devices`; `ym:cr:crashes`, `crashDevices`; `ym:ge:users`; `ce` dimensions `eventLabel`, `appVersionDetails`, `buildNumber`, `paramsLevel1`, `paramsLevel2`, `operatingSystemInfo`) | 12 | 12 | |
+| `data/catalog-extras.tsv` (`ym:cr:crashGroupName`, `appVersionAndOS`, `operatingSystemVersion`, `ym:cr:users`) | 4 | 4 | absent from the reference; stamped verified |
+| `cr2` metrics | 8 | 8 | crash-free shares (`crashesFreeDevicesPercentage`, `crashesFreeSessionsPercentage`) included |
+| `cr2` dimensions | 97 | 94 | the 3 failures are templated ids sent without their parameter: `customCounterAttribute<profile_attribute_id>` and `customNumberAttribute<profile_attribute_id>` → HTTP 503 on every attempt; `profileUrlParameter<url_parameter_key>` → 400 `Parameter url_parameter_key not provided` |
+| `ce`, `cr`, `ge`, `u` metrics (rest of the catalog) | 15 | 15 | |
+| `ce`, `cr`, `ge`, `u` dimensions (rest of the catalog, templated ids skipped) | 325 | 324 | `ym:u:sessionType` → HTTP 503 on every attempt, alone and in a batch; 21 templated ids (`…<param>`) not checked |
+
+No documented non-templated id was rejected with 4001/4002. Ids were batched (up to 6–10 per
+request) and a failing batch was split until each failure was isolated. Templated ids sent
+literally behave unevenly: in `cr2`, `customBoolAttribute<profile_attribute_id>` and
+`customStringAttribute<profile_attribute_id>` were accepted, the two above failed with HTTP 503
+(retried by the CLI), and the URL-parameter one with 400.

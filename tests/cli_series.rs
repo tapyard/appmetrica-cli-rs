@@ -50,7 +50,7 @@ fn footer(out: &str) -> &str {
 
 #[test]
 fn series_sends_exact_query() {
-    let body = r#gen::bytime(1, &[], &[ALL], 1, "day", &DAYS, false);
+    let body = r#gen::bytime(1, &[], &[ALL], 1, "day", &DAYS);
     let (_, fake) = run(&body, &["-m", ALL]);
     let reqs = fake.requests();
     assert_eq!(reqs.len(), 1);
@@ -68,7 +68,7 @@ fn series_sends_exact_query() {
     assert_eq!(reqs[0].query, expected);
 
     let filter = "ym:ce:eventLabel=.('Ad_Impression','Ad_Loaded')";
-    let two = r#gen::bytime(1, &[EVENTS, OS], &[ALL], 2, "week", &DAYS[..1], false);
+    let two = r#gen::bytime(1, &[EVENTS, OS], &[ALL], 2, "week", &DAYS[..1]);
     let (_, fake) = run(
         &two,
         &[
@@ -122,7 +122,7 @@ fn series_sends_exact_query() {
 
 #[test]
 fn series_one_metric_wide() {
-    let body = r#gen::bytime(2, &[EVENTS, OS], &[ALL], 3, "day", &DAYS, false);
+    let body = r#gen::bytime(2, &[EVENTS, OS], &[ALL], 3, "day", &DAYS);
     let (out, _) = run(&body, &["-m", ALL, "-d", TWO_DIMS]);
     let lines: Vec<&str> = out.lines().collect();
     let header: Vec<String> = (0..3).map(|s| series_name(&body, s)).collect();
@@ -136,21 +136,21 @@ fn series_one_metric_wide() {
     }
     assert_eq!(
         lines[4],
-        "# series 3 of 3 | period 2026-12-09..2026-12-11 | accuracy full"
+        "# series 3 | period 2026-12-09..2026-12-11 | accuracy full"
     );
     assert_eq!(lines.len(), 5);
 }
 
 #[test]
 fn series_no_dimensions_column_is_metric() {
-    let body = r#gen::bytime(3, &[], &[USERS], 1, "day", &DAYS, false);
+    let body = r#gen::bytime(3, &[], &[USERS], 1, "day", &DAYS);
     let (out, _) = run(&body, &["-m", USERS]);
     assert!(out.starts_with("date\tusers\n2026-12-09\t"), "{out}");
 }
 
 #[test]
 fn series_many_metrics_long() {
-    let body = r#gen::bytime(4, &[EVENTS, OS], &[ALL, USERS], 2, "day", &DAYS, false);
+    let body = r#gen::bytime(4, &[EVENTS, OS], &[ALL, USERS], 2, "day", &DAYS);
     let (out, _) = run(
         &body,
         &["-m", "ym:ce:allEvents,ym:ce:users", "-d", TWO_DIMS],
@@ -180,7 +180,7 @@ fn series_many_metrics_long() {
 
 #[test]
 fn series_null_dimension_empty_cell() {
-    let mut body = r#gen::bytime(5, &[EVENTS, OS], &[ALL, USERS], 2, "day", &DAYS, false);
+    let mut body = r#gen::bytime(5, &[EVENTS, OS], &[ALL, USERS], 2, "day", &DAYS);
     body["data"][1]["dimensions"][1] = json!({"name": null});
     body["data"][1]["metrics"][0][0] = Value::Null;
 
@@ -193,7 +193,7 @@ fn series_null_dimension_empty_cell() {
     assert_eq!(row, format!("2026-12-09\t{event}\t\tallEvents\t"));
     assert!(!out.contains("null"), "{out}");
 
-    let mut wide = r#gen::bytime(5, &[EVENTS, OS], &[ALL], 2, "day", &DAYS, false);
+    let mut wide = r#gen::bytime(5, &[EVENTS, OS], &[ALL], 2, "day", &DAYS);
     wide["data"][1]["dimensions"][1] = json!({"name": null});
     let (out, _) = run(&wide, &["-m", ALL, "-d", TWO_DIMS]);
     let header = out.lines().next().unwrap();
@@ -204,41 +204,22 @@ fn series_null_dimension_empty_cell() {
 }
 
 #[test]
-fn series_dates_from_query_when_no_intervals() {
-    let body = r#gen::bytime(6, &[EVENTS], &[ALL], 1, "day", &DAYS, false);
-    assert!(body.get("time_intervals").is_none());
-    let (out, _) = run(&body, &["-m", ALL, "-d", EVENTS]);
-    let dates: Vec<&str> = out
-        .lines()
-        .skip(1)
-        .take(3)
-        .map(|l| l.split('\t').next().unwrap())
-        .collect();
-    assert_eq!(dates, DAYS);
-
-    let weeks = ["2026-12-09", "2026-12-14", "2026-12-21"];
-    let mut body = r#gen::bytime(6, &[EVENTS], &[ALL], 1, "week", &weeks, false);
-    body["query"]["date2"] = json!("2026-12-23");
-    let (out, _) = run(&body, &["-m", ALL, "-d", EVENTS, "--group", "week"]);
-    let dates: Vec<&str> = out
-        .lines()
-        .skip(1)
-        .take(3)
-        .map(|l| l.split('\t').next().unwrap())
-        .collect();
-    assert_eq!(dates, weeks);
-
-    let months = ["2026-11-20", "2026-12-01", "2027-01-01"];
-    let mut body = r#gen::bytime(6, &[EVENTS], &[ALL], 1, "month", &months, false);
-    body["query"]["date2"] = json!("2027-01-05");
-    let (out, _) = run(&body, &["-m", ALL, "-d", EVENTS, "--group", "month"]);
-    let dates: Vec<&str> = out
-        .lines()
-        .skip(1)
-        .take(3)
-        .map(|l| l.split('\t').next().unwrap())
-        .collect();
-    assert_eq!(dates, months);
+fn series_week_and_month_labels_from_intervals() {
+    // A partial first week/month starts at date1; later ones at Monday / the 1st.
+    for (group, starts) in [
+        ("week", ["2026-12-09", "2026-12-14", "2026-12-21"]),
+        ("month", ["2026-11-20", "2026-12-01", "2027-01-01"]),
+    ] {
+        let body = r#gen::bytime(6, &[EVENTS], &[ALL], 1, group, &starts);
+        let (out, _) = run(&body, &["-m", ALL, "-d", EVENTS, "--group", group]);
+        let dates: Vec<&str> = out
+            .lines()
+            .skip(1)
+            .take(3)
+            .map(|l| l.split('\t').next().unwrap())
+            .collect();
+        assert_eq!(dates, starts, "{group}");
+    }
 }
 
 #[test]
@@ -247,23 +228,25 @@ fn series_hour_labels() {
         .map(|h| format!("2026-12-{} {:02}:00", 10 + h / 24, h % 24))
         .collect();
     let hours: Vec<&str> = hours.iter().map(String::as_str).collect();
-    for intervals in [false, true] {
-        let body = r#gen::bytime(7, &[], &[ALL], 1, "hour", &hours, intervals);
-        let (out, _) = run(&body, &["-m", ALL, "--group", "hour"]);
-        let dates: Vec<&str> = out
-            .lines()
-            .skip(1)
-            .take(48)
-            .map(|l| l.split('\t').next().unwrap())
-            .collect();
-        assert_eq!(dates, hours, "time_intervals: {intervals}");
-    }
+    let body = r#gen::bytime(7, &[], &[ALL], 1, "hour", &hours);
+    assert_eq!(
+        body["time_intervals"][1],
+        json!(["2026-12-10 01:00:00", "2026-12-10 01:59:59"])
+    );
+    let (out, _) = run(&body, &["-m", ALL, "--group", "hour"]);
+    let dates: Vec<&str> = out
+        .lines()
+        .skip(1)
+        .take(48)
+        .map(|l| l.split('\t').next().unwrap())
+        .collect();
+    assert_eq!(dates, hours);
 }
 
 #[test]
 fn series_dates_from_time_intervals() {
     // Intervals win over the query dates.
-    let mut body = r#gen::bytime(8, &[EVENTS], &[ALL], 1, "day", &DAYS, true);
+    let mut body = r#gen::bytime(8, &[EVENTS], &[ALL], 1, "day", &DAYS);
     body["query"]["date1"] = json!("2026-01-01");
     let (out, _) = run(&body, &["-m", ALL, "-d", EVENTS]);
     let dates: Vec<&str> = out
@@ -276,38 +259,32 @@ fn series_dates_from_time_intervals() {
 }
 
 #[test]
-fn series_truncation_survives_quiet() {
+fn series_footer_counts_series_not_intervals() {
+    // Live, bytime's `total_rows` counts time intervals: 1 series over 24 hours says 24.
+    let hours: Vec<String> = (0..24).map(|h| format!("2026-12-10 {h:02}:00")).collect();
+    let hours: Vec<&str> = hours.iter().map(String::as_str).collect();
     for metrics in [ALL, "ym:ce:allEvents,ym:ce:users"] {
-        let n = metrics.split(',').count();
         let ids: Vec<&str> = metrics.split(',').collect();
-        let mut body = r#gen::bytime(9, &[EVENTS, OS], &ids, 2, "day", &DAYS, false);
-        body["total_rows"] = json!(5);
+        let mut body = r#gen::bytime(9, &[EVENTS, OS], &ids, 1, "hour", &hours);
+        assert_eq!(body["total_rows"], json!(24));
+        body["total_rows_rounded"] = json!(true);
+        let args = ["-m", metrics, "-d", TWO_DIMS, "--group", "hour"];
+        let (out, _) = run(&body, &args);
+        assert_eq!(
+            footer(&out),
+            "# series 1 | period 2026-12-10..2026-12-10 | accuracy full"
+        );
+
         body["sampled"] = json!(true);
         body["sample_share"] = json!(0.25);
         body["data"][0]["dimensions"][1] = json!({"name": null});
-
-        let (out, _) = run(&body, &["-m", metrics, "-d", TWO_DIMS, "--top", "2"]);
-        assert_eq!(
-            footer(&out),
-            "# series 2 of 5 — add --top | period 2026-12-09..2026-12-11 | SAMPLED share 0.25 — add --accuracy full"
-        );
-        let rows = if n == 1 { 3 } else { 3 * 2 * n };
-        assert_eq!(out.lines().count(), rows + 2, "{out}");
-
-        let (out, _) = run(&body, &["-m", metrics, "-d", TWO_DIMS, "-q"]);
-        assert_eq!(
-            footer(&out),
-            "# series 2 of 5 — add --top | SAMPLED share 0.25 — add --accuracy full"
-        );
-
-        let (out, _) = run(&body, &["-m", metrics, "-d", TWO_DIMS, "-q", "--json"]);
+        let (out, _) = run(&body, &[&args[..], &["-q"]].concat());
+        assert_eq!(footer(&out), "# SAMPLED share 0.25 — add --accuracy full");
+        let (out, _) = run(&body, &[&args[..], &["-q", "--json"]].concat());
         let doc: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(
             doc["meta"]["footer"],
-            json!([
-                "series 2 of 5 — add --top",
-                "SAMPLED share 0.25 — add --accuracy full"
-            ])
+            json!(["SAMPLED share 0.25 — add --accuracy full"])
         );
         assert_eq!(doc["totals"], Value::Null);
     }
@@ -315,13 +292,16 @@ fn series_truncation_survives_quiet() {
 
 #[test]
 fn series_ragged_arrays_exit_7() {
-    let base = r#gen::bytime(10, &[EVENTS], &[ALL, USERS], 2, "day", &DAYS, false);
+    let base = r#gen::bytime(10, &[EVENTS], &[ALL, USERS], 2, "day", &DAYS);
     let mut ragged = base.clone();
     ragged["data"][1]["metrics"][1] = json!([1, 2]);
     let mut short_axis = base.clone();
-    short_axis["query"]["date2"] = json!("2026-12-10");
-    let mut intervals = r#gen::bytime(10, &[EVENTS], &[ALL, USERS], 2, "day", &DAYS, true);
-    intervals["time_intervals"].as_array_mut().unwrap().pop();
+    short_axis["time_intervals"].as_array_mut().unwrap().pop();
+    let mut intervals = base.clone();
+    intervals["time_intervals"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(["2026-12-12", "2026-12-12"]));
     let mut metric_count = base.clone();
     metric_count["data"][0]["metrics"]
         .as_array_mut()
@@ -361,23 +341,20 @@ fn assert_unexpected(body: &Value, args: &[&str]) {
 }
 
 #[test]
-fn series_extreme_or_odd_dates_exit_7() {
-    for date in ["+262142-12-31", "2026-1-9", "2026-12-09 00:00:00"] {
-        let mut body = r#gen::bytime(11, &[], &[ALL], 0, "day", &DAYS, false);
-        body["query"]["date1"] = json!(date);
-        body["query"]["date2"] = json!(date);
+fn series_without_or_with_odd_intervals_exit_7() {
+    let mut missing = r#gen::bytime(11, &[], &[ALL], 1, "day", &DAYS);
+    missing.as_object_mut().unwrap().remove("time_intervals");
+    assert_unexpected(&missing, &["-m", ALL]);
+    for date in ["+262142-12-31", "2026-1-9", "7daysAgo"] {
+        let mut body = r#gen::bytime(11, &[], &[ALL], 0, "day", &DAYS);
+        body["time_intervals"][1] = json!([date, date]);
         assert_unexpected(&body, &["-m", ALL]);
     }
-    // A huge range is not expanded beyond the data's length.
-    let mut body = r#gen::bytime(11, &[], &[ALL], 1, "hour", &["2026-12-09 00:00"], false);
-    body["query"]["date1"] = json!("0001-01-01");
-    body["query"]["date2"] = json!("9999-12-31");
-    assert_unexpected(&body, &["-m", ALL, "--group", "hour"]);
 }
 
 #[test]
 fn series_malformed_interval_pair_exit_7() {
-    let mut body = r#gen::bytime(12, &[], &[ALL], 1, "day", &DAYS[..2], true);
+    let mut body = r#gen::bytime(12, &[], &[ALL], 1, "day", &DAYS[..2]);
     body["time_intervals"][0] = json!(["2026-12-09"]);
     assert_unexpected(&body, &["-m", ALL]);
 }
@@ -392,7 +369,7 @@ fn series_malformed_interval_hour_exit_7() {
         "2026-12-09 123:00:00",
         "2026-12-09 024:00:00",
     ] {
-        let mut body = r#gen::bytime(13, &[], &[ALL], 1, "hour", &hours, true);
+        let mut body = r#gen::bytime(13, &[], &[ALL], 1, "hour", &hours);
         body["time_intervals"][1] = json!([bad, "2026-12-09 08:59:59"]);
         assert_unexpected(&body, &["-m", ALL, "--group", "hour"]);
     }
@@ -400,33 +377,72 @@ fn series_malformed_interval_hour_exit_7() {
 
 #[test]
 fn series_wrong_metric_shapes_exit_7() {
-    let mut body = r#gen::bytime(14, &[], &[ALL], 1, "day", &DAYS[..1], false);
+    let mut body = r#gen::bytime(14, &[], &[ALL], 1, "day", &DAYS[..1]);
     body["data"][0]["metrics"] = json!([[[1, 2]]]);
     assert_unexpected(&body, &["-m", ALL]);
     body["data"][0]["metrics"] = json!([["5"]]);
     assert_unexpected(&body, &["-m", ALL]);
 
     // No series at all is a valid result.
-    let empty = r#gen::bytime(14, &[EVENTS], &[ALL], 0, "day", &DAYS, false);
+    let empty = r#gen::bytime(14, &[EVENTS], &[ALL], 0, "day", &DAYS);
     let (out, _) = run(&empty, &["-m", ALL, "-d", EVENTS]);
     assert!(out.starts_with("date\n2026-12-09\n"), "{out}");
 }
 
-#[test]
-fn series_rounded_count() {
-    for metrics in [ALL, "ym:ce:allEvents,ym:ce:users"] {
-        let ids: Vec<&str> = metrics.split(',').collect();
-        let mut body = r#gen::bytime(15, &[EVENTS], &ids, 1, "day", &DAYS, false);
-        body["total_rows"] = json!(5000);
-        body["total_rows_rounded"] = json!(true);
-        let warning = "series 1 of ~5000 — add --top";
-        let (out, _) = run(&body, &["-m", metrics, "-d", EVENTS]);
-        assert!(
-            footer(&out).starts_with(&format!("# {warning} | ")),
-            "{out}"
-        );
-        let (out, _) = run(&body, &["-m", metrics, "-d", EVENTS, "-q", "--json"]);
-        let doc: Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(doc["meta"]["footer"], json!([warning]));
+/// Live, bytime with two dimensions split by the first one only.
+fn first_dimension_only(body: &mut Value) {
+    for row in body["data"].as_array_mut().unwrap() {
+        row["dimensions"].as_array_mut().unwrap().truncate(1);
     }
+}
+
+#[test]
+fn series_split_by_first_dimension_only_warns() {
+    let split = "split by eventLabel only: the API returned 1 of 2 dimensions";
+    let mut wide = r#gen::bytime(16, &[EVENTS, OS], &[ALL], 2, "day", &DAYS);
+    first_dimension_only(&mut wide);
+    let (out, _) = run(&wide, &["-m", ALL, "-d", TWO_DIMS]);
+    assert!(out.starts_with("date\tPurchase_\tVideo_Load\n"), "{out}");
+    assert_eq!(
+        footer(&out),
+        format!("# series 2 | {split} | period 2026-12-09..2026-12-11 | accuracy full")
+    );
+
+    let mut long = r#gen::bytime(16, &[EVENTS, OS], &[ALL, USERS], 2, "day", &DAYS);
+    first_dimension_only(&mut long);
+    long["sampled"] = json!(true);
+    long["sample_share"] = json!(0.5);
+    let args = ["-m", "ym:ce:allEvents,ym:ce:users", "-d", TWO_DIMS];
+    let (out, _) = run(&long, &args);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines[0], "date\teventLabel\tmetric\tvalue");
+    assert!(
+        lines[1].starts_with("2026-12-09\tPurchase_\tallEvents\t"),
+        "{out}"
+    );
+    assert_eq!(lines.len(), 1 + 3 * 2 * 2 + 1);
+    let (out, _) = run(&long, &[&args[..], &["-q"]].concat());
+    assert_eq!(
+        footer(&out),
+        format!("# {split} | SAMPLED share 0.5 — add --accuracy full")
+    );
+    let (out, _) = run(&long, &[&args[..], &["-q", "--json"]].concat());
+    let doc: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        doc["meta"]["footer"],
+        json!([split, "SAMPLED share 0.5 — add --accuracy full"])
+    );
+
+    // Mixed depths, or more dimensions than asked for, are not a known shape.
+    let mut mixed = r#gen::bytime(16, &[EVENTS, OS], &[ALL], 2, "day", &DAYS);
+    mixed["data"][1]["dimensions"]
+        .as_array_mut()
+        .unwrap()
+        .truncate(1);
+    assert_unexpected(&mixed, &["-m", ALL, "-d", TWO_DIMS]);
+    let deeper = r#gen::bytime(16, &[EVENTS, OS], &[ALL], 2, "day", &DAYS);
+    assert_unexpected(&deeper, &["-m", ALL, "-d", EVENTS]);
+    let mut none = r#gen::bytime(16, &[EVENTS], &[ALL], 1, "day", &DAYS);
+    none["data"][0]["dimensions"] = json!([]);
+    assert_unexpected(&none, &["-m", ALL, "-d", EVENTS]);
 }

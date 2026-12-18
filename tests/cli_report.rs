@@ -434,7 +434,13 @@ fn drill_sends_parent_id() {
 #[test]
 fn drill_table_has_id_column() {
     let mut body = r#gen::drilldown(11, &[EVENTS, P1], &[ALL, DEVICES], 1, 3, true);
-    body["data"][2]["dimension"] = json!({"name": "value_c"});
+    // Live, free-text dimensions carry no `id`; the API then takes `name` in `parent_id`.
+    assert_eq!(
+        body["data"][0]["dimension"],
+        json!({"name": "value_a", "comment": null})
+    );
+    body["data"][1]["dimension"] = json!({"id": "b-id", "name": "value_b"});
+    body["data"][2]["dimension"] = json!({"id": null, "name": null});
     body["total_rows"] = json!(40);
     let (out, _) = run(
         &body,
@@ -452,8 +458,9 @@ fn drill_table_has_id_column() {
     );
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines[0], "paramsLevel1\tid\tallEvents\tdevices");
-    assert!(lines[1].starts_with("value_a\ta\t"), "{out}");
-    assert!(lines[3].starts_with("value_c\t\t"), "{out}");
+    assert!(lines[1].starts_with("value_a\tvalue_a\t"), "{out}");
+    assert!(lines[2].starts_with("value_b\tb-id\t"), "{out}");
+    assert!(lines[3].starts_with("\t\t"), "{out}");
     assert!(
         footer(&out).contains(
             "| rows 1–3 of 40 — add --offset/--limit | period 2026-12-09..2026-12-15 | SAMPLED share 0.1 — add --accuracy full"
@@ -609,5 +616,91 @@ fn wrong_metric_shapes_exit_7() {
     assert_eq!(
         out,
         "eventLabel\tallEvents\n# rows 0 of 0 | period 2026-12-09..2026-12-15 | accuracy full\n"
+    );
+}
+
+/// `json_shape` without `path:null` entries for paths that also have a non-null type (values
+/// that happen to be null in one body but not in another).
+fn shape(v: &Value) -> std::collections::BTreeSet<String> {
+    let all = r#gen::json_shape(v);
+    all.iter()
+        .filter(|entry| {
+            let Some(path) = entry.strip_suffix(":null") else {
+                return true;
+            };
+            !all.iter().any(|other| {
+                other != *entry && other.rsplit_once(':').is_some_and(|(p, _)| p == path)
+            })
+        })
+        .cloned()
+        .collect()
+}
+
+fn strings(v: &Value) -> Vec<&str> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s.as_str().unwrap())
+        .collect()
+}
+
+/// Real bodies saved by hand under `$APPMETRICA_SAMPLES_DIR/reporting/*.json` (never committed)
+/// have the same field paths and types as the generated ones for the same query.
+#[test]
+fn generated_report_matches_local_sample_shape() {
+    let Some(dir) = std::env::var_os("APPMETRICA_SAMPLES_DIR") else {
+        eprintln!("skipped: APPMETRICA_SAMPLES_DIR is not set");
+        return;
+    };
+    let dir = std::path::Path::new(&dir).join("reporting");
+    let mut seen = std::collections::BTreeSet::new();
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "json") {
+            continue;
+        }
+        let real: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let dims = strings(&real["query"]["dimensions"]);
+        let metrics = strings(&real["query"]["metrics"]);
+        let rows = real["data"].as_array().unwrap().len();
+        let sampled = real["sampled"] == json!(true);
+        let (kind, generated) = if let Some(intervals) = real["time_intervals"].as_array() {
+            let labels: Vec<String> = intervals
+                .iter()
+                .map(|pair| {
+                    let start = pair[0].as_str().unwrap();
+                    start
+                        .get(..16)
+                        .map_or(start.to_string(), |s| s[..13].to_string() + ":00")
+                })
+                .collect();
+            let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+            let group = real["query"]["group"].as_str().unwrap();
+            (
+                "bytime",
+                r#gen::bytime(1, &dims, &metrics, rows, group, &labels),
+            )
+        } else if real["data"][0].get("dimension").is_some() {
+            (
+                "drilldown",
+                r#gen::drilldown(1, &dims, &metrics, 0, rows, sampled),
+            )
+        } else {
+            ("data", r#gen::report(1, &dims, &metrics, rows, sampled))
+        };
+        let (real_shape, generated_shape) = (shape(&real), shape(&generated));
+        let missing: Vec<_> = real_shape.difference(&generated_shape).collect();
+        let extra: Vec<_> = generated_shape.difference(&real_shape).collect();
+        assert!(
+            missing.is_empty() && extra.is_empty(),
+            "{}: generated {kind} lacks {missing:?}, has extra {extra:?}",
+            path.display()
+        );
+        seen.insert(kind);
+    }
+    assert_eq!(
+        seen.len(),
+        3,
+        "samples for data, bytime and drilldown: {seen:?}"
     );
 }

@@ -1,7 +1,7 @@
 //! Reporting API (`report`, `series`, `drill`): query parameters and the tables built from the
 //! three response shapes, with honest footers.
 
-use chrono::{Datelike, Days, Months, NaiveDate, NaiveTime};
+use chrono::{NaiveDate, NaiveTime};
 use serde_json::Value;
 
 use crate::cli::{Group, PageArgs, QueryArgs};
@@ -160,7 +160,12 @@ pub fn data_to_table(
                     .get("dimension")
                     .filter(|d| d.is_object())
                     .ok_or_else(|| unexpected("a drilldown row has no `dimension` object"))?;
-                vec![dim_cell(dim), Cell::from_json(&dim["id"])]
+                // The value for the next `--parent-id`: `id`, else `name` (as the API reads it).
+                let id = match &dim["id"] {
+                    Value::Null => &dim["name"],
+                    id => id,
+                };
+                vec![dim_cell(dim), Cell::from_json(id)]
             }
             None => {
                 let dims = row
@@ -209,17 +214,24 @@ pub fn data_to_table(
 /// (`date`, dims…, `metric`, `value`).
 pub fn bytime_to_table(body: &Value, q: &QueryArgs, group: Group) -> Result<Report, AppError> {
     let data = rows_of(body)?;
-    let expected = data
+    let labels = axis(body, group)?;
+    // Live, bytime splits by the first dimension only, whatever `-d` asked for: every series
+    // carries the same leading part of the requested dimensions.
+    let depth = data
         .first()
-        .and_then(|row| row["metrics"][0].as_array())
-        .map(Vec::len);
-    let labels = axis(body, group, expected)?;
+        .and_then(|row| row["dimensions"].as_array())
+        .map_or(q.dimensions.len(), Vec::len);
+    if depth > q.dimensions.len() || (depth == 0 && !q.dimensions.is_empty()) {
+        return Err(unexpected(
+            "a series' `dimensions` does not match the requested dimensions",
+        ));
+    }
     let mut series = Vec::with_capacity(data.len());
     for row in data {
         let dims = row
             .get("dimensions")
             .and_then(Value::as_array)
-            .filter(|d| d.len() == q.dimensions.len() && d.iter().all(Value::is_object))
+            .filter(|d| d.len() == depth && d.iter().all(Value::is_object))
             .ok_or_else(|| {
                 unexpected("a series' `dimensions` does not match the requested dimensions")
             })?;
@@ -255,7 +267,7 @@ pub fn bytime_to_table(body: &Value, q: &QueryArgs, group: Group) -> Result<Repo
         (columns, rows)
     } else {
         let mut columns = vec!["date".to_string()];
-        columns.extend(q.dimensions.iter().map(|d| short(d)));
+        columns.extend(q.dimensions[..depth].iter().map(|d| short(d)));
         columns.extend(["metric".to_string(), "value".to_string()]);
         let mut rows = Vec::new();
         for (i, label) in labels.iter().enumerate() {
@@ -272,15 +284,20 @@ pub fn bytime_to_table(body: &Value, q: &QueryArgs, group: Group) -> Result<Repo
         (columns, rows)
     };
 
-    let shown = series.len();
-    let count = match total_of(body) {
-        Some((total, text)) if (shown as u64) < total => {
-            (format!("series {shown} of {text} — add --top"), true)
-        }
-        Some((_, text)) => (format!("series {shown} of {text}"), false),
-        None => (format!("series {shown}"), false),
-    };
-    let (footer, warnings) = footer(body, count);
+    // bytime's `total_rows` counts time intervals, not series (live probe), so the number of
+    // series the API left out is unknown here.
+    let count = (format!("series {}", series.len()), false);
+    let (mut footer, mut warnings) = footer(body, count);
+    if depth < q.dimensions.len() {
+        let split: Vec<String> = q.dimensions[..depth].iter().map(|d| short(d)).collect();
+        let item = format!(
+            "split by {} only: the API returned {depth} of {} dimensions",
+            split.join(", "),
+            q.dimensions.len()
+        );
+        footer.insert(1, item.clone());
+        warnings.insert(0, item);
+    }
     Ok(Report {
         table: Table {
             columns,
@@ -292,73 +309,23 @@ pub fn bytime_to_table(body: &Value, q: &QueryArgs, group: Group) -> Result<Repo
     })
 }
 
-/// Most labels a computed axis may have when there is no data to compare it with.
-const MAX_AXIS: usize = 100_000;
-
-/// Interval labels: from `time_intervals` (start of each) when present, else computed from
-/// `query.date1..date2` and `group`. Hours read `YYYY-MM-DD HH:00`. A computed axis longer than
-/// `expected` (the data's interval count, if any) is an error, found before it is fully built.
-fn axis(body: &Value, group: Group, expected: Option<usize>) -> Result<Vec<String>, AppError> {
-    if let Some(intervals) = body.get("time_intervals") {
-        let intervals = intervals
-            .as_array()
-            .ok_or_else(|| unexpected("`time_intervals` is not an array"))?;
-        return intervals
-            .iter()
-            .map(|iv| {
-                let start = match iv {
-                    Value::Array(pair) if pair.len() == 2 && pair.iter().all(Value::is_string) => {
-                        pair[0].as_str()
-                    }
-                    other => other.as_str(),
-                };
-                start
-                    .and_then(|s| label(s, group))
-                    .ok_or_else(|| unexpected("a `time_intervals` item is malformed"))
-            })
-            .collect();
-    }
-    let date = |key: &str| {
-        body["query"][key]
-            .as_str()
-            .and_then(canonical_date)
-            .ok_or_else(|| unexpected(&format!("no `query.{key}` date and no `time_intervals`")))
-    };
-    let (from, to) = (date("date1")?, date("date2")?);
-    let cap = expected.unwrap_or(MAX_AXIS);
-    let mut labels = Vec::new();
-    let mut day = from;
-    while day <= to {
-        let next = match group {
-            Group::Hour => {
-                labels.extend((0..24).map(|h| format!("{day} {h:02}:00")));
-                day.checked_add_days(Days::new(1))
+/// Interval labels from `time_intervals` (`[start, end]` pairs, the start of each), which the
+/// API sends for every group. Hours read `YYYY-MM-DD HH:00`.
+fn axis(body: &Value, group: Group) -> Result<Vec<String>, AppError> {
+    let intervals = body
+        .get("time_intervals")
+        .and_then(Value::as_array)
+        .ok_or_else(|| unexpected("no `time_intervals` array in the body"))?;
+    intervals
+        .iter()
+        .map(|iv| match iv {
+            Value::Array(pair) if pair.len() == 2 && pair.iter().all(Value::is_string) => {
+                pair[0].as_str().and_then(|s| label(s, group))
             }
-            Group::Day => {
-                labels.push(day.to_string());
-                day.checked_add_days(Days::new(1))
-            }
-            // Weeks start on Monday; the first interval starts at date1.
-            Group::Week => {
-                labels.push(day.to_string());
-                let days = 7 - u64::from(day.weekday().num_days_from_monday());
-                day.checked_add_days(Days::new(days))
-            }
-            Group::Month => {
-                labels.push(day.to_string());
-                day.with_day(1)
-                    .and_then(|first| first.checked_add_months(Months::new(1)))
-            }
-        };
-        if labels.len() > cap {
-            return Err(unexpected("the time axis does not match the series values"));
-        }
-        match next {
-            Some(next) => day = next,
-            None => break,
-        }
-    }
-    Ok(labels)
+            _ => None,
+        })
+        .map(|label| label.ok_or_else(|| unexpected("a `time_intervals` item is malformed")))
+        .collect()
 }
 
 /// A `YYYY-MM-DD` date written exactly that way.
@@ -471,55 +438,73 @@ mod tests {
         }
     }
 
-    fn labels(d1: &str, d2: &str, group: Group) -> Vec<String> {
-        axis(&json!({"query":{"date1":d1,"date2":d2}}), group, None).unwrap()
+    fn pairs(starts_ends: &[(&str, &str)]) -> Value {
+        json!({ "time_intervals": starts_ends.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>() })
     }
 
     #[test]
-    fn computed_axis_week_and_month_boundaries() {
-        // 2026-12-09 is a Wednesday; weeks restart on Mondays.
+    fn interval_labels_week_month_and_hour() {
+        // A partial first week/month starts at date1; later ones at Monday / the 1st.
+        let weeks = pairs(&[
+            ("2026-12-09", "2026-12-13"),
+            ("2026-12-14", "2026-12-20"),
+            ("2026-12-21", "2026-12-21"),
+        ]);
         assert_eq!(
-            labels("2026-12-09", "2026-12-21", Group::Week),
+            axis(&weeks, Group::Week).unwrap(),
             ["2026-12-09", "2026-12-14", "2026-12-21"]
         );
+        let months = pairs(&[
+            ("2026-11-20", "2026-11-30"),
+            ("2026-12-01", "2026-12-31"),
+            ("2027-01-01", "2027-01-05"),
+        ]);
         assert_eq!(
-            labels("2026-12-14", "2026-12-20", Group::Week),
-            ["2026-12-14"]
-        );
-        assert_eq!(
-            labels("2026-11-20", "2027-01-05", Group::Month),
+            axis(&months, Group::Month).unwrap(),
             ["2026-11-20", "2026-12-01", "2027-01-01"]
         );
+        let hours = pairs(&[
+            ("2026-12-10 07:00:00", "2026-12-10 07:59:59"),
+            ("2026-12-10 23:00:00", "2026-12-10 23:59:59"),
+        ]);
         assert_eq!(
-            labels("2026-12-30", "2027-01-01", Group::Day),
-            ["2026-12-30", "2026-12-31", "2027-01-01"]
+            axis(&hours, Group::Hour).unwrap(),
+            ["2026-12-10 07:00", "2026-12-10 23:00"]
         );
-        let hours = labels("2026-12-10", "2026-12-11", Group::Hour);
-        assert_eq!(hours.len(), 48);
-        assert_eq!(hours[0], "2026-12-10 00:00");
-        assert_eq!(hours[47], "2026-12-11 23:00");
+        assert_eq!(
+            axis(&hours, Group::Day).unwrap(),
+            ["2026-12-10", "2026-12-10"]
+        );
+        for start in ["2026-12-09T23:00:00", "2026-12-09 23:00", "2026-12-09 23"] {
+            assert!(
+                axis(&pairs(&[(start, start)]), Group::Hour).is_ok(),
+                "{start}"
+            );
+        }
     }
 
     #[test]
-    fn interval_labels() {
-        let body = json!({"time_intervals":[["2026-12-10 07:00:00","2026-12-10 07:59:59"],
-            "2026-12-10 08:00:00"]});
-        assert_eq!(
-            axis(&body, Group::Hour, None).unwrap(),
-            ["2026-12-10 07:00", "2026-12-10 08:00"]
-        );
-        assert_eq!(
-            axis(&body, Group::Day, None).unwrap(),
-            ["2026-12-10", "2026-12-10"]
-        );
+    fn malformed_intervals_are_unexpected() {
         let bad = |intervals: Value, group: Group| {
-            axis(&json!({ "time_intervals": intervals }), group, None).is_err()
+            axis(&json!({ "time_intervals": intervals }), group).is_err()
         };
-        assert!(bad(json!([[null]]), Group::Day));
-        // A pair needs both ends.
+        // No intervals at all: the API always sends them.
+        assert!(
+            axis(
+                &json!({"query":{"date1":"2026-12-09","date2":"2026-12-09"}}),
+                Group::Day
+            )
+            .is_err()
+        );
+        assert!(bad(json!({}), Group::Day));
+        assert!(bad(json!([[null, null]]), Group::Day));
+        // A pair needs both ends; a bare start is not an interval.
         assert!(bad(json!([["2026-12-09 07:00:00"]]), Group::Day));
         assert!(bad(json!([["2026-12-09", "2026-12-09", "x"]]), Group::Day));
-        // Hourly labels need a real hour.
+        assert!(bad(json!(["2026-12-09"]), Group::Day));
+        assert!(bad(json!([["2026-13-01", "2026-13-01"]]), Group::Day));
+        assert!(bad(json!([["2026-1-9", "2026-1-9"]]), Group::Day));
+        // Hourly labels need a real two-digit hour.
         for start in [
             "2026-12-09 123:00:00",
             "2026-12-09 024:00:00",
@@ -532,44 +517,6 @@ mod tests {
         ] {
             assert!(bad(json!([[start, start]]), Group::Hour), "{start}");
         }
-        assert!(bad(json!(["2026-13-01"]), Group::Day));
-        for start in ["2026-12-09T23:00:00", "2026-12-09 23:00", "2026-12-09 23"] {
-            assert!(!bad(json!([start]), Group::Hour), "{start}");
-        }
-    }
-
-    #[test]
-    fn computed_axis_rejects_bad_dates_and_bounds_length() {
-        let axis_of = |d1: &str, d2: &str, group: Group, expected: Option<usize>| {
-            axis(&json!({"query":{"date1":d1,"date2":d2}}), group, expected)
-        };
-        for date in [
-            "+262142-12-31",
-            "2026-1-9",
-            "7daysAgo",
-            "2026-12-09 00:00:00",
-            "2026-02-30",
-        ] {
-            assert!(axis_of(date, date, Group::Day, None).is_err(), "{date}");
-        }
-        assert_eq!(
-            axis_of("9999-12-31", "9999-12-31", Group::Month, None).unwrap(),
-            ["9999-12-31"]
-        );
-        assert_eq!(
-            axis_of("9999-12-31", "9999-12-31", Group::Hour, None)
-                .unwrap()
-                .len(),
-            24
-        );
-        assert!(axis_of("0001-01-01", "9999-12-31", Group::Day, Some(3)).is_err());
-        assert!(axis_of("0001-01-01", "9999-12-31", Group::Hour, None).is_err());
-        assert_eq!(
-            axis_of("2026-12-09", "2026-12-11", Group::Day, Some(3))
-                .unwrap()
-                .len(),
-            3
-        );
     }
 
     #[test]
@@ -710,8 +657,8 @@ mod tests {
 
     #[test]
     fn ragged_series_is_unexpected() {
-        let body = json!({"query":{"date1":"2026-12-09","date2":"2026-12-10"},
-            "data":[{"dimensions":[],"metrics":[[1,2,3]]}]});
+        let mut body = pairs(&[("2026-12-09", "2026-12-09"), ("2026-12-10", "2026-12-10")]);
+        body["data"] = json!([{"dimensions":[],"metrics":[[1,2,3]]}]);
         let err = bytime_to_table(&body, &q(&["ym:ce:users"], &[]), Group::Day)
             .err()
             .unwrap();
