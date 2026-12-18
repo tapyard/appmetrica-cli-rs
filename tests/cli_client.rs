@@ -99,14 +99,25 @@ fn status_403_is_exit_3() {
 fn status_400_api_message_exit_4() {
     let (fake, output) = run_get(vec![Reply::json(
         400,
-        &json!({"errors": [{"error_type": "invalid_parameter", "message": "x"}], "code": 400,
-                "message": "Incorrectly specified metric"}),
+        &json!({"errors": [{"error_type": "invalid_parameter",
+                "message": "Incorrectly specified metric, value: ym:ce:allEvents"}],
+                "code": 400, "message": "x"}),
     )]);
     assert_exit(
         &output,
         4,
-        "error: api: HTTP 400: Incorrectly specified metric\n",
+        "error: api: HTTP 400: Incorrectly specified metric, value: ym:ce:allEvents\n",
     );
+    assert_gets(&fake, 1);
+}
+
+#[test]
+fn status_400_top_level_message_without_errors() {
+    let (fake, output) = run_get(vec![Reply::json(
+        400,
+        &json!({"code": 400, "message": "Wrong date range"}),
+    )]);
+    assert_exit(&output, 4, "error: api: HTTP 400: Wrong date range\n");
     assert_gets(&fake, 1);
 }
 
