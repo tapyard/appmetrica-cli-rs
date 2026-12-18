@@ -96,6 +96,75 @@ sending, every id is looked up in the embedded catalog; a miss prints
 When the API rejects an id, the error carries `hint: nearest: <id>`. `catalog` and `guide` work
 offline, without a token. `guide` covers ids, filters, recipes and exit codes.
 
+## API coverage
+
+Every endpoint of the six AppMetrica APIs listed in the official docs
+(`https://appmetrica.yandex.com/docs/en/mobile-api/` and its `llms.txt`, checked 2026-12-19).
+A command in backticks reads the endpoint (`get <path>` = the raw escape hatch, JSON bodies only);
+`not covered: write` marks endpoints that change data, which this read-only CLI never calls.
+Paths are on the API host (`--host`), except Push, which lives on
+`https://push.api.appmetrica.yandex.net`. The Post API has no read endpoints: all six are uploads.
+
+| API | method | path | command |
+|---|---|---|---|
+| Reporting | GET | `/stat/v1/data` | `report` |
+| Reporting | GET | `/stat/v1/data/bytime` | `series` |
+| Reporting | GET | `/stat/v1/data/drilldown` | `drill` |
+| Logs | GET | `/logs/v1/export/clicks.{csv,json}` | `logs clicks` |
+| Logs | GET | `/logs/v1/export/installations.{csv,json}` | `logs installations` |
+| Logs | GET | `/logs/v1/export/postbacks.{csv,json}` | `logs postbacks` |
+| Logs | GET | `/logs/v1/export/events.{csv,json}` | `logs events` |
+| Logs | GET | `/logs/v1/export/profiles_v2.{csv,json}` | `logs profiles_v2` |
+| Logs | GET | `/logs/v1/export/revenue_events.{csv,json}` | `logs revenue_events` |
+| Logs | GET | `/logs/v1/export/deeplinks.{csv,json}` | `logs deeplinks` |
+| Logs | GET | `/logs/v1/export/crashes.{csv,json}` | `logs crashes` |
+| Logs | GET | `/logs/v1/export/errors.{csv,json}` | `logs errors` |
+| Logs | GET | `/logs/v1/export/push_tokens.{csv,json}` | `logs push_tokens` |
+| Logs | GET | `/logs/v1/export/sessions_starts.{csv,json}` | `logs sessions_starts` |
+| Logs | GET | `/logs/v1/export/ad_revenue_events.{csv,json}` | `logs ad_revenue_events` |
+| Logs | GET | `/logs/v1/export/ecommerce_events.{csv,json}` | `logs ecommerce_events` |
+| Logs | GET | `/logs/v1/export/get_active_queries` | `logs queue` |
+| Logs | GET | `/management/v1/logsapi/status` | `logs status` |
+| Logs | POST | `/logs/v1/export/{request_id}/cancel` | not covered: write |
+| Data Stream | GET | `/datastream/v1/application/{id}/status` | `stream status` |
+| Data Stream | GET | `/datastream/v1/application/{id}/data` | `stream download` |
+| Data Stream | GET | `/management/v1/application/{id}/datastream/settings` | `stream settings` |
+| Data Stream | POST | `/management/v1/application/{id}/datastream/settings` | not covered: write |
+| Management | GET | `/management/v1/applications` | `apps` |
+| Management | GET | `/management/v1/application/{id}` | `app` |
+| Management | GET | `/management/v1/metadata/application/categories` | `app categories` |
+| Management | GET | `/management/v1/tracking/partners` | `partners` |
+| Management | GET | `/v1/traffic/sources/events` | `events-list` |
+| Management | GET | `/management/v1/application/{id}/events_certs_fingerprints/android` | `certs` |
+| Management | POST | `/management/v1/applications` | not covered: write |
+| Management | PUT | `/management/v1/application/{id}` | not covered: write |
+| Management | DELETE | `/management/v1/application/{id}` | not covered: write |
+| Management | POST | `/management/v1/application/{id}/grants` | not covered: write |
+| Management | PUT | `/management/v1/application/{id}/grant` | not covered: write |
+| Management | DELETE | `/management/v1/application/{id}/grant` | not covered: write |
+| Management | POST | `/management/v1/application/{id}/events_certs_fingerprints/android/add` | not covered: write |
+| Management | DELETE | `/management/v1/application/{id}/events_certs_fingerprints/android/{fingerprint_id}` | not covered: write |
+| Post | POST | `/logs/v1/import/events` | not covered: write |
+| Post | POST | `/logs/v1/import/profiles` | not covered: write |
+| Post | POST | `/logs/v1/import/revenue` | not covered: write |
+| Post | POST | `/logs/v1/import/ecommerce` | not covered: write |
+| Post | POST | `/logs/v1/import/adrevenue` | not covered: write |
+| Post | POST | `/logs/v1/import/product_flow` | not covered: write |
+| Push | GET | `/push/v1/management/groups` | `push groups` |
+| Push | GET | `/push/v1/management/group/{groupId}` | `get --host https://push.api.appmetrica.yandex.net /push/v1/management/group/{groupId}` |
+| Push | GET | `/push/v1/status/{transferId}` | `push status` |
+| Push | GET | `/push/v1/status/{groupId}/{clientTransferId}` | `get --host https://push.api.appmetrica.yandex.net /push/v1/status/{groupId}/{clientTransferId}` |
+| Push | POST | `/push/v1/management/groups` | not covered: write |
+| Push | PUT | `/push/v1/management/group/{groupId}` | not covered: write |
+| Push | DELETE | `/push/v1/management/group/{groupId}` | not covered: write |
+| Push | POST | `/push/v1/management/group/{groupId}/restore` | not covered: write |
+| Push | POST | `/push/v1/send-batch` | not covered: write |
+
+Totals: 31 GET endpoints (29 with a typed command, 2 through `get`), 21 write endpoints. `crashes`
+is a composition of `report` and the Logs `crashes` export, not an endpoint of its own. The
+Reporting `.csv` forms (`/stat/v1/data.csv` and siblings) are not reachable, as `get` reads JSON
+only; the JSON forms above return the same data.
+
 ## Output
 
 - **TSV** (default): a header line, one line per row, then one footer line starting with `# `,

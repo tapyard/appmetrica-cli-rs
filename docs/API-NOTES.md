@@ -114,3 +114,59 @@ request) and a failing batch was split until each failure was isolated. Template
 literally behave unevenly: in `cr2`, `customBoolAttribute<profile_attribute_id>` and
 `customStringAttribute<profile_attribute_id>` were accepted, the two above failed with HTTP 503
 (retried by the CLI), and the URL-parameter one with 400.
+
+## Endpoint inventory (from the docs, 2026-12-19)
+
+Data Stream and Push facts from the reference pages
+(`https://appmetrica.yandex.com/docs/en/mobile-api/datastream/…`, `…/push/…`), plus one TLS and
+no-token probe per host (no `Authorization` header sent). The full endpoint list is the README's
+"API coverage" table.
+
+### Hosts and TLS
+
+Probed with the release TLS stack (ureq 3, rustls 0.23 with ring, webpki roots), no token:
+
+| Host | Handshake | Notes |
+|---|---|---|
+| `push.api.appmetrica.yandex.net` | OK | the only Push host the docs name; no token → 401 JSON `{"errors":[{"error_type":"unauthorized",…}],"code":401,…}` |
+| `push.api.appmetrica.yandex.com`, `push.api.appmetrica.yandex.ru` | fail | certificate valid only for `push.api.appmetrica.yandex.net` |
+| `api.appmetrica.yandex.net` | fail | the name printed on the Reporting reference pages; the certificate covers `api.appmetrica.yandex.ru`, `.com`, `.by` (and `appmetrika` spellings), not `.net` |
+| `api.appmetrica.yandex.ru`, `.com` | OK | Data Stream paths are served here; the docs print `.com` |
+
+Without a token, the Data Stream paths (`/datastream/v1/application/{id}/status`, `…/data`,
+`/management/v1/application/{id}/datastream/settings`) answer **403 with an HTML body**, while
+other management paths answer 401 with JSON. An unknown `/datastream/v1/…` path answers 404 JSON
+`No endpoint GET …`. With a token, the status for "no Data Stream" or "no rights" was not checked.
+
+### Data Stream (API host)
+
+| Endpoint | Params | Response |
+|---|---|---|
+| `GET /datastream/v1/application/{id}/status` | — | `{"status":{"streams":[{"data_type":string,"stream_windows":[{"stream_window_timestamp":int,"export_schema_id":int,"payload_bytes":int,"event_count":int,"update_timestamp":int}]}],"export_fields":[{"export_schema_id":int,"field_names":[string]}]}}` |
+| `GET /datastream/v1/application/{id}/data` | `data_type` and `stream_window_timestamp` (unix seconds, from `status`), both required | the file of one window, in the format set in the settings (`csv` or `json`) |
+| `GET /management/v1/application/{id}/datastream/settings` | — | `{"settings":{"ui_checkbox_enabled":bool,"export_fields":[{"data_type","enabled":bool,"export_format":"csv"\|"json","fields":[…],"include_events":[…],"exclude_events":[…],"event_attribution"}]}}` (`event_attribution` only for `attributed_event`) |
+
+- `data_type`: `event`, `installation`, `session_start`, `session_end`, `push_token`, `crash`,
+  `error`, `click`, `revenue`, `ecommerce`, `ad_revenue`, `attributed_event`, `deeplink`.
+- `/data` statuses per the docs: 404 = no data for that window (the timestamp is not in the
+  `status` response); 400 = the monthly event limit is used up (the limits page); 500 = server
+  error, a repeat will not help; 503 = a repeat may help.
+- Windows are 5 minutes; files are kept 7 days; the last two windows still grow (the docs advise a
+  10-minute delay; `update_timestamp` shows changes). At most 10 parallel downloads and 50,000
+  requests per day. `Accept-Encoding: gzip` is recommended.
+- Data Stream must be enabled for the organization and configured per app (`ui_checkbox_enabled`
+  in the settings); historical data before that is not available.
+
+### Push (`https://push.api.appmetrica.yandex.net`)
+
+| Endpoint | Params | Response |
+|---|---|---|
+| `GET /push/v1/management/groups` | `app_id` (required; not `application_id`) | `{"groups":[{"id":int,"app_id":int,"name":string,"send_rate":int}]}` |
+| `GET /push/v1/management/group/{groupId}` | — | `{"group":{"id","app_id","name","send_rate"}}` |
+| `GET /push/v1/status/{transferId}` | — | `{"transfer":{"id":int,"group_id":int,"status":string,"errors":[string],"tag":string,"creation_date":string}}` |
+| `GET /push/v1/status/{groupId}/{clientTransferId}` | — | as above plus `"client_transfer_id"` |
+
+- `transfer.status`: `failed` (reason in `errors`, present only then), `in_progress`, `pending`, `sent`.
+  `creation_date` is ISO 8601 with an offset.
+- The docs ask for a token with the `appmetrica:read` and `appmetrica:write` scopes; whether the
+  Push reads work with `appmetrica:read` alone was not checked.
