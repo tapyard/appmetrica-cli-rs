@@ -1,0 +1,247 @@
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::config::{Env, config_dir_with, process_env};
+use crate::error::AppError;
+
+const NO_TOKEN_HINT: &str = "set APPMETRICA_TOKEN or run: appmetrica-cli-rs auth set";
+const EXPIRY_WARNING_DAYS: i64 = 30;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TokenSource {
+    Env,
+    File(PathBuf),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredToken {
+    pub access_token: String,
+    pub scope: Option<String>,
+    pub expires_at: Option<i64>,
+}
+
+pub fn token_path_with(env: Env) -> PathBuf {
+    config_dir_with(env).join("token.json")
+}
+
+pub fn resolve_token() -> Result<(String, TokenSource), AppError> {
+    resolve_token_with(&process_env)
+}
+
+/// `APPMETRICA_TOKEN` first, then `token.json`; nothing else.
+pub fn resolve_token_with(env: Env) -> Result<(String, TokenSource), AppError> {
+    if let Some(token) = env("APPMETRICA_TOKEN").map(|t| t.trim().to_string())
+        && !token.is_empty()
+    {
+        return Ok((token, TokenSource::Env));
+    }
+    let path = token_path_with(env);
+    match read_stored(&path)? {
+        Some(stored) => Ok((stored.access_token, TokenSource::File(path))),
+        None => Err(AppError::token("no token").with_hint(NO_TOKEN_HINT)),
+    }
+}
+
+fn invalid_file(path: &Path, what: &str) -> AppError {
+    AppError::usage(format!("{what} token file {}", path.display())).with_hint(format!(
+        "run: appmetrica-cli-rs auth set (or remove {})",
+        path.display()
+    ))
+}
+
+/// `None` when the file does not exist; never echoes file content in errors.
+fn read_stored(path: &Path) -> Result<Option<StoredToken>, AppError> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(invalid_file(path, "cannot read")),
+    };
+    let mut stored: StoredToken =
+        serde_json::from_str(&text).map_err(|_| invalid_file(path, "invalid"))?;
+    stored.access_token = stored.access_token.trim().to_string();
+    if stored.access_token.is_empty() {
+        return Err(invalid_file(path, "empty access_token in"));
+    }
+    Ok(Some(stored))
+}
+
+/// Reads one line from `input`, stores it as the token and returns the file path.
+pub fn set(input: &mut dyn BufRead) -> Result<PathBuf, AppError> {
+    let mut line = String::new();
+    input
+        .read_line(&mut line)
+        .map_err(|e| AppError::usage(format!("cannot read the token from stdin: {}", e.kind())))?;
+    let token = line.trim();
+    if token.is_empty() {
+        return Err(AppError::usage("no token on stdin")
+            .with_hint("pipe the token in: appmetrica-cli-rs auth set < token.txt"));
+    }
+    let path = token_path_with(&process_env);
+    let stored = StoredToken {
+        access_token: token.to_string(),
+        scope: None,
+        expires_at: None,
+    };
+    let json = serde_json::to_vec_pretty(&stored).expect("token JSON serializes");
+    write_private(&path, &json).map_err(|e| {
+        AppError::usage(format!(
+            "cannot write token file {}: {}",
+            path.display(),
+            e.kind()
+        ))
+    })?;
+    Ok(path)
+}
+
+/// Writes `data` to `path`, readable only by the owner on Unix (dir 0700, file 0600).
+fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let dir = path.parent().expect("token path has a parent");
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        builder.mode(0o700);
+        options.mode(0o600);
+    }
+    builder.create(dir)?;
+    let mut file = options.open(path)?;
+    // `mode` applies only on creation; an existing file is tightened before the token is written.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    file.write_all(data)?;
+    file.sync_all()
+}
+
+/// What `auth status` prints before checking access; the token itself is never included.
+pub struct Status {
+    pub lines: Vec<String>,
+    pub warning: Option<String>,
+}
+
+pub fn status_lines(source: &TokenSource, now: DateTime<Utc>) -> Result<Status, AppError> {
+    let stored = match source {
+        TokenSource::Env => None,
+        TokenSource::File(path) => read_stored(path)?,
+    };
+    let source_line = match source {
+        TokenSource::Env => "source: env".to_string(),
+        TokenSource::File(path) => format!("source: file {}", path.display()),
+    };
+    let scope = stored
+        .as_ref()
+        .and_then(|s| s.scope.clone())
+        .unwrap_or_else(|| "unknown".into());
+    let expires_at = stored
+        .as_ref()
+        .and_then(|s| s.expires_at)
+        .and_then(|secs| DateTime::from_timestamp(secs, 0));
+    let expires = expires_at.map_or_else(|| "unknown".into(), |t| t.format("%Y-%m-%d").to_string());
+    let warning = expires_at.and_then(|t| {
+        let days = (t - now).num_days();
+        if t < now {
+            Some("warning: token expired".to_string())
+        } else if days <= EXPIRY_WARNING_DAYS {
+            Some(format!("warning: token expires in {days} days"))
+        } else {
+            None
+        }
+    });
+    Ok(Status {
+        lines: vec![
+            source_line,
+            format!("scope: {scope}"),
+            format!("expires: {expires}"),
+        ],
+        warning,
+    })
+}
+
+/// Deletes the token file and returns what happened.
+pub fn logout() -> Result<String, AppError> {
+    let path = token_path_with(&process_env);
+    let line = match std::fs::remove_file(&path) {
+        Ok(()) => format!("token removed from {}", path.display()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            format!("no token file at {}", path.display())
+        }
+        Err(e) => {
+            return Err(AppError::usage(format!(
+                "cannot remove token file {}: {}",
+                path.display(),
+                e.kind()
+            )));
+        }
+    };
+    Ok(line)
+}
+
+pub const LOGIN_HELP: &str = "\
+Interactive login is not available yet. To set up a token by hand:
+  1. Get an OAuth token with the appmetrica:read scope from Yandex OAuth: https://oauth.yandex.ru/
+  2. Pipe it into: appmetrica-cli-rs auth set
+     (or export APPMETRICA_TOKEN in your shell)
+";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn file_token(dir: &Path, json: &str) -> TokenSource {
+        let path = dir.join("token.json");
+        std::fs::write(&path, json).unwrap();
+        TokenSource::File(path)
+    }
+
+    #[test]
+    fn status_warns_within_30_days() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Utc.with_ymd_and_hms(2026, 12, 18, 0, 0, 0).unwrap();
+        let soon = now.timestamp() + 10 * 86_400;
+        let source = file_token(
+            dir.path(),
+            &format!(r#"{{"access_token":"x","scope":"appmetrica:read","expires_at":{soon}}}"#),
+        );
+        let status = status_lines(&source, now).unwrap();
+        assert_eq!(status.lines[1], "scope: appmetrica:read");
+        assert_eq!(status.lines[2], "expires: 2026-12-28");
+        assert_eq!(
+            status.warning.as_deref(),
+            Some("warning: token expires in 10 days")
+        );
+
+        let later = now.timestamp() + 90 * 86_400;
+        let source = file_token(
+            dir.path(),
+            &format!(r#"{{"access_token":"x","expires_at":{later}}}"#),
+        );
+        let status = status_lines(&source, now).unwrap();
+        assert_eq!(status.lines[1], "scope: unknown");
+        assert_eq!(status.warning, None);
+    }
+
+    #[test]
+    fn invalid_file_is_usage_without_contents() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().to_str().unwrap().to_string();
+        let env = move |name: &str| {
+            matches!(name, "XDG_CONFIG_HOME" | "APPDATA" | "HOME").then(|| base.clone())
+        };
+        let path = token_path_with(&env);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "not json but secret-ish-value").unwrap();
+        let err = resolve_token_with(&env).unwrap_err();
+        assert_eq!(err.kind.exit_code(), 2);
+        assert!(err.to_string().contains("token.json"));
+        assert!(!err.to_string().contains("secret-ish-value"));
+    }
+}

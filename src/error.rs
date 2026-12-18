@@ -6,6 +6,10 @@ pub enum ErrorKind {
     Token,
     Api,
     Quota,
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by Logs exports in Phase 3")
+    )]
     Preparing,
     Network,
 }
@@ -66,6 +70,10 @@ impl AppError {
         Self::new(ErrorKind::Quota, message)
     }
 
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by Logs exports in Phase 3")
+    )]
     pub fn preparing(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::Preparing, message)
     }
