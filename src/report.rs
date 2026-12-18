@@ -382,15 +382,19 @@ fn check_axis_counts(body: &Value, metrics: usize, intervals: usize) -> Result<(
     {
         return Err(unexpected("`total_rows` does not match `time_intervals`"));
     }
-    if body["totals_collapsed"] != Value::Bool(true)
-        && let Some(totals) = body.get("totals").and_then(Value::as_array)
-        && !totals.is_empty()
-    {
-        let fits = totals.len() == metrics
-            && totals.iter().all(|t| {
-                t.as_array()
-                    .is_some_and(|v| v.len() == intervals && v.iter().all(is_value))
-            });
+    if body["totals_collapsed"] != Value::Bool(true) {
+        let fits = match body.get("totals") {
+            None | Some(Value::Null) => true,
+            Some(Value::Array(totals)) if totals.is_empty() => true,
+            Some(Value::Array(totals)) => {
+                totals.len() == metrics
+                    && totals.iter().all(|t| {
+                        t.as_array()
+                            .is_some_and(|v| v.len() == intervals && v.iter().all(is_value))
+                    })
+            }
+            Some(_) => false,
+        };
         if !fits {
             return Err(unexpected("`totals` does not match `time_intervals`"));
         }
@@ -613,6 +617,10 @@ mod tests {
         assert!(check(json!({"totals": [1, 2]})).is_err());
         assert!(check(json!({"totals": [[1, 2, 3]], "totals_collapsed": true})).is_ok());
         assert!(check(json!({"totals": []})).is_ok());
+        assert!(check(json!({"totals": null})).is_ok());
+        for bad in [json!({"a": [1, 2]}), json!("1,2"), json!(3)] {
+            assert!(check(json!({ "totals": bad })).is_err(), "{bad}");
+        }
     }
 
     #[test]

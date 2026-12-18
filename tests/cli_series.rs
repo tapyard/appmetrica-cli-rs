@@ -506,6 +506,12 @@ fn series_axis_must_match_exact_counts() {
     let mut totals = r#gen::bytime(18, &[EVENTS], &[ALL], 1, "day", &DAYS[..1], true);
     totals["totals"] = json!([[1, 2]]);
     assert_unexpected(&totals, &["-m", ALL, "-d", EVENTS]);
+    // Uncollapsed totals that are not an array of arrays at all.
+    for bad in [json!({"allEvents": [1]}), json!("1"), json!(1)] {
+        let mut body = r#gen::bytime(18, &[EVENTS], &[ALL], 1, "day", &DAYS[..1], true);
+        body["totals"] = bad;
+        assert_unexpected(&body, &["-m", ALL, "-d", EVENTS]);
+    }
     // A rounded count is not an interval count; collapsed totals are not per interval.
     let mut fine = r#gen::bytime(18, &[EVENTS], &[ALL], 1, "day", &DAYS[..1], true);
     fine["total_rows"] = json!(5000);

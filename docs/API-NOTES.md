@@ -61,14 +61,18 @@ Host `https://api.appmetrica.yandex.ru`, a token with the `appmetrica:read` scop
 | `GET /stat/v1/data/drilldown` | same as `/data` | `{"dimension":{…},"expand":bool,"metrics":[number]}` |
 | `GET /stat/v1/data/bytime` | as `/data` without `min`/`max`, plus `time_intervals` and `totals_collapsed` (bool); `totals` is `number[][]` (metric → interval) | `{"dimensions":[{…}],"metrics":[[number]]}` (metric → interval) |
 
-- **`time_intervals` is present** for `group=day` and `group=hour`: an array of `[start, end]`
-  string pairs, one per interval, in the same order as each series' values. Day:
-  `["YYYY-MM-DD","YYYY-MM-DD"]`; hour: `["YYYY-MM-DD HH:00:00","YYYY-MM-DD HH:59:59"]`. Week
-  and month were not probed. The CLI labels the time axis from the interval starts only (the
+- **`time_intervals` is present** for `group=day`, `hour`, `week` and `month`: an array of
+  `[start, end]` string pairs, one per interval, in the same order as each series' values. Day:
+  `["YYYY-MM-DD","YYYY-MM-DD"]`; hour: `["YYYY-MM-DD HH:00:00","YYYY-MM-DD HH:59:59"]`; week
+  and month: plain `YYYY-MM-DD` pairs, where a partial last period ends at `date2` (a week pair
+  ending mid-week, a month pair ending mid-month). Week and month come from a separate check
+  of 2 requests (one app, `top_keys=1`), in which `total_rows` also equalled the number of
+  intervals. The CLI labels the time axis from the interval starts only (the
   computed-from-dates path was removed) and accepts only these two start forms; a body without
   `time_intervals`, or with another start form, is an unexpected response (exit 7).
 - **bytime `total_rows` counts time intervals, not series:** 1 series over 1 day → 1, 1 series
-  over 24 hours → 24, 2 and 3 series over 2 days → 2. The number of series left out by
+  over 24 hours → 24, 2 and 3 series over 2 days → 2, and the interval count for week and
+  month as well. The number of series left out by
   `top_keys` is therefore not in the body, and `top_keys` is not echoed in `query`. The CLI
   checks an exact (not rounded) `total_rows` against the number of intervals instead, and warns
   `series N — the top N, more may exist` when as many series came back as `--top` asked for
