@@ -10,7 +10,7 @@ mod output;
 #[allow(dead_code)]
 mod redact;
 
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 
 use clap::Parser;
@@ -55,20 +55,17 @@ fn main() -> ExitCode {
         .lock()
         .write_all(redact_token(&String::from_utf8_lossy(&ctx.out), token).as_bytes())
         .and_then(|()| io::stdout().lock().flush());
+    let result = result.and_then(|()| match written {
+        // A closed pipe (`| head`) is a normal end for a CLI.
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        other => other.map_err(write_error),
+    });
     match result {
         Err(e) => {
             eprintln!("{}", redact_token(&e.to_string(), token));
             ExitCode::from(e.kind.exit_code() as u8)
         }
-        // A closed pipe (`| head`) is a normal end for a CLI.
-        Ok(()) => match written {
-            Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("error: cannot write output: {}", e.kind());
-                ExitCode::FAILURE
-            }
-            Ok(()) => ExitCode::SUCCESS,
-        },
+        Ok(()) => ExitCode::SUCCESS,
     }
 }
 
@@ -76,6 +73,11 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
     match cli.command {
         Command::Auth { command } => match command {
             AuthCommand::Set => {
+                if io::stdin().is_terminal() {
+                    eprintln!(
+                        "paste the token and press Enter (input is visible; prefer: appmetrica-cli-rs auth set < token.txt)"
+                    );
+                }
                 let path = auth::set(&mut io::stdin().lock())?;
                 print(ctx, &format!("token saved to {}\n", path.display()))
             }

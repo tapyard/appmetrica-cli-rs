@@ -236,3 +236,94 @@ fn auth_login_prints_manual_steps() {
         .stdout(predicates::str::contains("https://oauth.yandex.ru/"))
         .stdout(predicates::str::contains("appmetrica-cli-rs auth set"));
 }
+
+#[cfg(unix)]
+#[test]
+fn auth_set_replaces_symlink_and_tightens_dir() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = TempDir::new().unwrap();
+    let dir = config_dir(&home);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let elsewhere = home.path().join("elsewhere.txt");
+    std::fs::write(&elsewhere, "original").unwrap();
+    let path = dir.join("token.json");
+    std::os::unix::fs::symlink(&elsewhere, &path).unwrap();
+    cli("http://127.0.0.1:1", &home)
+        .args(["auth", "set"])
+        .write_stdin(format!("{FILE_TOKEN}\n"))
+        .assert()
+        .success();
+    assert_eq!(std::fs::read_to_string(&elsewhere).unwrap(), "original");
+    let meta = std::fs::symlink_metadata(&path).unwrap();
+    assert!(meta.file_type().is_file());
+    assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+    assert_eq!(
+        std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    assert!(std::fs::read_to_string(&path).unwrap().contains(FILE_TOKEN));
+    assert!(!dir.join("token.json.tmp").exists());
+}
+
+#[test]
+fn token_with_inner_whitespace_or_control_chars_is_rejected() {
+    let home = TempDir::new().unwrap();
+    let fake = Fake::start(vec![]);
+    for bad in ["tok en-secret", "tok\u{1}en-secret"] {
+        let out = cli(&fake.url(), &home)
+            .env("APPMETRICA_TOKEN", bad)
+            .args(["get", "/management/v1/applications"])
+            .assert()
+            .code(3);
+        let stderr = text(&out.get_output().stderr);
+        assert!(stderr.contains("invalid characters"), "{stderr}");
+        assert!(!stderr.contains("en-secret"), "{stderr}");
+
+        let out = cli(&fake.url(), &home)
+            .env_remove("APPMETRICA_TOKEN")
+            .args(["auth", "set"])
+            .write_stdin(format!("{bad}\n"))
+            .assert()
+            .code(2);
+        let stderr = text(&out.get_output().stderr);
+        assert!(stderr.contains("invalid characters"), "{stderr}");
+        assert!(!stderr.contains("en-secret"), "{stderr}");
+    }
+    assert!(!config_dir(&home).join("token.json").exists());
+
+    write_token_file(&home, &json!({"access_token": "file tok-secret"}));
+    let out = cli(&fake.url(), &home)
+        .env_remove("APPMETRICA_TOKEN")
+        .args(["get", "/management/v1/applications"])
+        .assert()
+        .code(3);
+    let stderr = text(&out.get_output().stderr);
+    assert!(
+        stderr.contains("hint: run: appmetrica-cli-rs auth set"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("tok-secret"), "{stderr}");
+    assert!(fake.requests().is_empty());
+}
+
+#[test]
+fn no_config_dir_is_exit_2_never_cwd() {
+    let home = TempDir::new().unwrap();
+    let cwd = TempDir::new().unwrap();
+    let out = cli("http://127.0.0.1:1", &home)
+        .env_remove("APPMETRICA_TOKEN")
+        .env_remove("HOME")
+        .env_remove("APPDATA")
+        .env("XDG_CONFIG_HOME", "relative")
+        .current_dir(cwd.path())
+        .args(["auth", "set"])
+        .write_stdin(format!("{FILE_TOKEN}\n"))
+        .assert()
+        .code(2);
+    assert!(
+        text(&out.get_output().stderr)
+            .contains("hint: set HOME (APPDATA on Windows) or XDG_CONFIG_HOME")
+    );
+    assert_eq!(std::fs::read_dir(cwd.path()).unwrap().count(), 0);
+}

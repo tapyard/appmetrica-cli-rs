@@ -18,14 +18,22 @@ fn non_empty(env: Env, name: &str) -> Option<String> {
     env(name).filter(|v| !v.trim().is_empty())
 }
 
-pub fn config_dir_with(env: Env) -> PathBuf {
+/// Only absolute bases count: a relative one would put the token under the working directory.
+pub fn config_dir_with(env: Env) -> Result<PathBuf, AppError> {
+    let absolute = |name: &str| {
+        non_empty(env, name)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
     #[cfg(windows)]
-    let base = non_empty(env, "APPDATA").map(PathBuf::from);
+    let base = absolute("APPDATA");
     #[cfg(not(windows))]
-    let base = non_empty(env, "XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| non_empty(env, "HOME").map(|home| PathBuf::from(home).join(".config")));
-    base.unwrap_or_else(|| PathBuf::from(".")).join(APP_DIR)
+    let base =
+        absolute("XDG_CONFIG_HOME").or_else(|| absolute("HOME").map(|home| home.join(".config")));
+    base.map(|base| base.join(APP_DIR)).ok_or_else(|| {
+        AppError::usage("cannot find the config directory")
+            .with_hint("set HOME (APPDATA on Windows) or XDG_CONFIG_HOME")
+    })
 }
 
 #[derive(Debug, Default, Deserialize, PartialEq, Eq)]
@@ -35,9 +43,12 @@ pub struct Config {
 }
 
 impl Config {
-    /// Reads `<config dir>/config.toml`; a missing file gives the defaults.
+    /// Reads `<config dir>/config.toml`; a missing file or config directory gives the defaults.
     pub fn load_with(env: Env) -> Result<Config, AppError> {
-        let path = config_dir_with(env).join("config.toml");
+        let Ok(dir) = config_dir_with(env) else {
+            return Ok(Config::default());
+        };
+        let path = dir.join("config.toml");
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Config::default()),
@@ -91,12 +102,42 @@ impl Settings {
             .or_else(|| non_empty(env, "APPMETRICA_HOST"))
             .or(config.host.filter(|h| !h.trim().is_empty()))
             .unwrap_or_else(|| DEFAULT_HOST.to_string());
+        let host = host.trim().trim_end_matches('/').to_string();
+        check_host(&host)?;
         Ok(Settings {
-            host: host.trim().trim_end_matches('/').to_string(),
+            host,
             app: cli_app.or(env_app).or(config.default_app),
             no_proxy: env("APPMETRICA_NO_PROXY").as_deref() == Some("1"),
         })
     }
+}
+
+/// `https://` only, except `http://` to a loopback host (local tests and tunnels).
+fn check_host(host: &str) -> Result<(), AppError> {
+    let lower = host.to_ascii_lowercase();
+    if lower.starts_with("https://") {
+        return Ok(());
+    }
+    if let Some(rest) = lower.strip_prefix("http://") {
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        let name = authority.rsplit('@').next().unwrap_or("");
+        let name = if name.starts_with('[') {
+            name.split_inclusive(']').next().unwrap_or("")
+        } else {
+            name.split(':').next().unwrap_or("")
+        };
+        if matches!(name, "127.0.0.1" | "localhost" | "[::1]") {
+            return Ok(());
+        }
+        return Err(AppError::usage(format!(
+            "refusing to send the token over plain http to {host}"
+        ))
+        .with_hint(format!("use https://, e.g. {DEFAULT_HOST}")));
+    }
+    Err(
+        AppError::usage(format!("host must start with https://, got {host}"))
+            .with_hint(format!("e.g. --host {DEFAULT_HOST}")),
+    )
 }
 
 #[cfg(test)]
@@ -133,26 +174,32 @@ mod tests {
 
     #[test]
     fn settings_precedence_flag_env_config_default() {
-        let dir = temp_config(Some("default_app = 3\nhost = \"http://config.example/\"\n"));
+        let dir = temp_config(Some(
+            "default_app = 3\nhost = \"https://config.example/\"\n",
+        ));
         let env = env_of(&dir_env(
             &dir,
             &[
                 ("APPMETRICA_APP", "2"),
-                ("APPMETRICA_HOST", "http://env.example"),
+                ("APPMETRICA_HOST", "https://env.example"),
             ],
         ));
-        let s = Settings::resolve_with(&env, Some("http://flag.example/".into()), Some(1)).unwrap();
-        assert_eq!((s.host.as_str(), s.app), ("http://flag.example", Some(1)));
+        let s =
+            Settings::resolve_with(&env, Some("https://flag.example/".into()), Some(1)).unwrap();
+        assert_eq!((s.host.as_str(), s.app), ("https://flag.example", Some(1)));
 
         let s = Settings::resolve_with(&env, None, None).unwrap();
-        assert_eq!((s.host.as_str(), s.app), ("http://env.example", Some(2)));
+        assert_eq!((s.host.as_str(), s.app), ("https://env.example", Some(2)));
 
         let env = env_of(&dir_env(
             &dir,
             &[("APPMETRICA_APP", ""), ("APPMETRICA_HOST", "")],
         ));
         let s = Settings::resolve_with(&env, None, None).unwrap();
-        assert_eq!((s.host.as_str(), s.app), ("http://config.example", Some(3)));
+        assert_eq!(
+            (s.host.as_str(), s.app),
+            ("https://config.example", Some(3))
+        );
 
         let empty = temp_config(None);
         let env = env_of(&dir_env(&empty, &[]));
@@ -195,14 +242,75 @@ mod tests {
         assert!(!text.contains("secret-looking-value"), "{text}");
     }
 
+    #[test]
+    fn only_https_or_loopback_http_hosts() {
+        for ok in [
+            "https://api.example.com",
+            "HTTPS://api.example.com:8443/x",
+            "http://127.0.0.1:8080",
+            "http://localhost",
+            "http://[::1]:9000/",
+        ] {
+            assert!(check_host(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "http://api.example.com",
+            "http://localhost.example.com",
+            "http://localhost@evil.example",
+            "http://127.0.0.1.evil.example",
+            "ftp://127.0.0.1",
+            "api.example.com",
+        ] {
+            assert_eq!(check_host(bad).unwrap_err().kind.exit_code(), 2, "{bad}");
+        }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn config_dir_needs_an_absolute_base() {
+        let env = env_of(&[("XDG_CONFIG_HOME", "rel"), ("HOME", "/h")]);
+        assert_eq!(
+            config_dir_with(&env).unwrap(),
+            PathBuf::from("/h/.config/appmetrica-cli-rs")
+        );
+        for pairs in [
+            vec![],
+            vec![("XDG_CONFIG_HOME", "rel"), ("HOME", "")],
+            vec![("HOME", "relative/home")],
+        ] {
+            let err = config_dir_with(&env_of(&pairs)).unwrap_err();
+            assert_eq!(err.kind.exit_code(), 2);
+            assert_eq!(
+                err.hint.as_deref(),
+                Some("set HOME (APPDATA on Windows) or XDG_CONFIG_HOME")
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn config_dir_needs_absolute_appdata() {
+        let env = env_of(&[("APPDATA", "rel")]);
+        assert_eq!(config_dir_with(&env).unwrap_err().kind.exit_code(), 2);
+        let env = env_of(&[("APPDATA", r"C:\Users\u\AppData\Roaming")]);
+        assert!(
+            config_dir_with(&env)
+                .unwrap()
+                .ends_with("appmetrica-cli-rs")
+        );
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn config_dir_xdg_then_home() {
         let env = env_of(&[("XDG_CONFIG_HOME", "/x"), ("HOME", "/h")]);
-        assert_eq!(config_dir_with(&env), PathBuf::from("/x/appmetrica-cli-rs"));
+        assert_eq!(
+            config_dir_with(&env).unwrap(),
+            PathBuf::from("/x/appmetrica-cli-rs")
+        );
         let env = env_of(&[("XDG_CONFIG_HOME", ""), ("HOME", "/h")]);
         assert_eq!(
-            config_dir_with(&env),
+            config_dir_with(&env).unwrap(),
             PathBuf::from("/h/.config/appmetrica-cli-rs")
         );
     }

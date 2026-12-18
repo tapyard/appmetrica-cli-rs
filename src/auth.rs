@@ -23,8 +23,13 @@ pub struct StoredToken {
     pub expires_at: Option<i64>,
 }
 
-pub fn token_path_with(env: Env) -> PathBuf {
-    config_dir_with(env).join("token.json")
+pub fn token_path_with(env: Env) -> Result<PathBuf, AppError> {
+    Ok(config_dir_with(env)?.join("token.json"))
+}
+
+/// An OAuth token is printable ASCII without spaces; anything else would break the header.
+fn valid_token(token: &str) -> bool {
+    token.chars().all(|c| c.is_ascii_graphic())
 }
 
 pub fn resolve_token() -> Result<(String, TokenSource), AppError> {
@@ -36,10 +41,22 @@ pub fn resolve_token_with(env: Env) -> Result<(String, TokenSource), AppError> {
     if let Some(token) = env("APPMETRICA_TOKEN").map(|t| t.trim().to_string())
         && !token.is_empty()
     {
+        if !valid_token(&token) {
+            return Err(
+                AppError::token("APPMETRICA_TOKEN contains invalid characters").with_hint(
+                    "set APPMETRICA_TOKEN to the bare token, or run: appmetrica-cli-rs auth set",
+                ),
+            );
+        }
         return Ok((token, TokenSource::Env));
     }
-    let path = token_path_with(env);
+    let path = token_path_with(env)?;
     match read_stored(&path)? {
+        Some(stored) if !valid_token(&stored.access_token) => Err(AppError::token(format!(
+            "the token in {} contains invalid characters",
+            path.display()
+        ))
+        .with_hint("run: appmetrica-cli-rs auth set")),
         Some(stored) => Ok((stored.access_token, TokenSource::File(path))),
         None => Err(AppError::token("no token").with_hint(NO_TOKEN_HINT)),
     }
@@ -79,7 +96,11 @@ pub fn set(input: &mut dyn BufRead) -> Result<PathBuf, AppError> {
         return Err(AppError::usage("no token on stdin")
             .with_hint("pipe the token in: appmetrica-cli-rs auth set < token.txt"));
     }
-    let path = token_path_with(&process_env);
+    if !valid_token(token) {
+        return Err(AppError::usage("the token contains invalid characters")
+            .with_hint("pass the bare token on one line: appmetrica-cli-rs auth set < token.txt"));
+    }
+    let path = token_path_with(&process_env)?;
     let stored = StoredToken {
         access_token: token.to_string(),
         scope: None,
@@ -96,13 +117,14 @@ pub fn set(input: &mut dyn BufRead) -> Result<PathBuf, AppError> {
     Ok(path)
 }
 
-/// Writes `data` to `path`, readable only by the owner on Unix (dir 0700, file 0600).
+/// Writes `data` to `path` through a temp file and a rename, so a crash never leaves a partial
+/// file and a symlink at `path` is replaced, not followed. Unix: dir 0700, file 0600.
 fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let dir = path.parent().expect("token path has a parent");
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -110,15 +132,28 @@ fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
         options.mode(0o600);
     }
     builder.create(dir)?;
-    let mut file = options.open(path)?;
-    // `mode` applies only on creation; an existing file is tightened before the token is written.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
-    file.write_all(data)?;
-    file.sync_all()
+    let tmp = path.with_extension("json.tmp");
+    // A leftover from an interrupted run (or a planted symlink) is removed, never written through.
+    match std::fs::remove_file(&tmp) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let written = options.open(&tmp).and_then(|mut file| {
+        file.write_all(data)?;
+        file.sync_all()
+    });
+    match written.and_then(|()| std::fs::rename(&tmp, path)) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e)
+        }
+    }
 }
 
 /// What `auth status` prints before checking access; the token itself is never included.
@@ -167,7 +202,7 @@ pub fn status_lines(source: &TokenSource, now: DateTime<Utc>) -> Result<Status, 
 
 /// Deletes the token file and returns what happened.
 pub fn logout() -> Result<String, AppError> {
-    let path = token_path_with(&process_env);
+    let path = token_path_with(&process_env)?;
     let line = match std::fs::remove_file(&path) {
         Ok(()) => format!("token removed from {}", path.display()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -236,7 +271,7 @@ mod tests {
         let env = move |name: &str| {
             matches!(name, "XDG_CONFIG_HOME" | "APPDATA" | "HOME").then(|| base.clone())
         };
-        let path = token_path_with(&env);
+        let path = token_path_with(&env).unwrap();
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "not json but secret-ish-value").unwrap();
         let err = resolve_token_with(&env).unwrap_err();

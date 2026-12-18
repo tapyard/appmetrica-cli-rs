@@ -52,6 +52,7 @@ Examples:
 Examples:
   appmetrica-cli-rs get /management/v1/applications
   appmetrica-cli-rs get /management/v1/application/1234567
+  appmetrica-cli-rs get /v1/traffic/sources/events --param appId=1234567
   appmetrica-cli-rs get /stat/v1/data --param ids=1234567 --param metrics=ym:ce:allEvents --param date1=7daysAgo")]
     Get(GetArgs),
 }
