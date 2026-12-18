@@ -99,6 +99,7 @@ crashes	app_build_number		App build number.	1
 crashes	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
 crashes	app_version_name	string	The app version in the format specified by the developer.	1
 crashes	application_id	integer	Unique numeric identifier for the application in AppMetrica.	0
+crashes	crash_json	string		0
 deeplinks	deeplink_url_host	string	Deeplink domain name. For example, for a link formatted as [scheme]:[//host][/path][?parameters], it returns host.	1
 deeplinks	deeplink_url_parameters	string	Parameters that are passed to the deeplink. For more information about passing parameters, see Parameters of the tracking URL.	1
 deeplinks	deeplink_url_path	string	URL path of the deeplink. For example, for a link formatted as [scheme]:[//host][/path][?parameters], it returns path.	1
@@ -136,6 +137,7 @@ deeplinks	windows_aid	string	The device's Windows AID in the format received fro
 deeplinks	app_build_number	integer	App build number.	0
 deeplinks	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
 deeplinks	app_version_name	string	The app version in the format specified by the developer.	1
+deeplinks	device_type	string	The device type detected by the AppMetrica service. Possible values: phone | tablet | unknown.	0
 ecommerce_events	ecom_type	string	Purchase event type. Possible values: show_screen show_product_card show_product_details add_cart_item remove_cart_item begin_checkout purchase	1
 ecommerce_events	ecom_screen_name	string	Screen name.	0
 ecommerce_events	ecom_screen_search_query	string	Search query.	0
@@ -212,6 +214,10 @@ ecommerce_events	app_build_number	integer	App build number.	0
 ecommerce_events	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
 ecommerce_events	app_version_name	string	The app version in the format specified by the developer.	1
 ecommerce_events	application_id	integer		0
+ecommerce_events	country		The country name in English.	0
+ecommerce_events	district		The federal district name in English.	0
+ecommerce_events	area		The region name in English.	0
+ecommerce_events	event_source		Event source: sdk | import_api | js | system.	0
 errors	error	string	Error text.	1
 errors	error_datetime	string	Date and time of the error in yyyy-mm-dd hh:mm:ss format.	1
 errors	error_id	string	Error ID.	1
@@ -244,6 +250,7 @@ errors	app_build_number		App build number.	1
 errors	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
 errors	app_version_name	string	The app version in the format specified by the developer.	1
 errors	application_id	integer	Unique numeric identifier for the application in AppMetrica.	0
+errors	error_json	string		0
 events	event_datetime	string	Date and time of the event in yyyy-mm-dd hh:mm:ss format.	1
 events	event_json	string	Event attributes serialized into JSON.	1
 events	event_name	string	Name of the event (as passed to the SDK).	1
@@ -361,12 +368,13 @@ postbacks	conversion_timestamp	integer	Time of the event (for CPA postback), ins
 postbacks	event_name	string	Name of the event (as passed to the SDK).	1
 postbacks	attempt_datetime	string		1
 postbacks	attempt_timestamp	integer		0
-postbacks	cost_model (postback_type)			0
+postbacks	cost_model	string		0
 postbacks	notifying_status	string		0
 postbacks	postback_url	string		1
 postbacks	postback_url_parameters	string		0
 postbacks	response_body	string		0
 postbacks	response_code	integer		1
+postbacks	ios_ifv	string	IFV for the app in the format received from the device.	0
 profiles_v2	profile_id	string	User profile ID.	1
 profiles_v2	appmetrica_gender	string	Gender.	0
 profiles_v2	appmetrica_birth_date	string	Age.	0
@@ -500,3 +508,4 @@ sessions_starts	app_build_number	integer	App build number.	1
 sessions_starts	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
 sessions_starts	app_version_name	string	The app version in the format specified by the developer.	1
 sessions_starts	application_id	integer	Unique numeric identifier for the application in AppMetrica.	0
+sessions_starts	original_device_model	string	Factory model of the device (for example, the following values are possible for Galaxy S8: SM-G9550, SM-G9558, and so on).	0

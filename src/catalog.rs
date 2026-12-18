@@ -103,24 +103,55 @@ fn sort_key(e: &Entry) -> (&'static str, &'static str, &'static str) {
 
 /// The entry for `id` (main catalog and extras). Exact match first; otherwise a
 /// parametrised docs id (`prefix<param>suffix`, e.g.
-/// `ym:ae2:customStringAttribute<profile_attribute_id>`) matches an id that fills the
-/// placeholder with a non-empty value.
+/// `ym:ae2:customStringAttribute<profile_attribute_id>`) matches an id whose filled-in value
+/// passes the placeholder's rule (see `fill_is_valid`); among several, the template with the
+/// longest fixed text wins.
 pub fn lookup(id: &str) -> Option<&'static Entry> {
     let entries = &data().entries;
-    entries
-        .iter()
-        .find(|e| e.id == id)
-        .or_else(|| entries.iter().find(|e| template_matches(e.id, id)))
+    entries.iter().find(|e| e.id == id).or_else(|| {
+        entries
+            .iter()
+            .filter_map(|e| template_fixed_len(e.id, id).map(|len| (len, e)))
+            .max_by_key(|(len, _)| *len)
+            .map(|(_, e)| e)
+    })
 }
 
-fn template_matches(template: &str, id: &str) -> bool {
-    let Some((prefix, rest)) = template.split_once('<') else {
+/// Placeholder kinds in the docs ids. Each value may be given in the documented
+/// any-string form `{'value'}`; a bare value is accepted only where a safe shape exists.
+const PLACEHOLDERS: [&str; 7] = [
+    "profile_attribute_id",
+    "currency",
+    "app_currency",
+    "param_key",
+    "param_value_path",
+    "inapp_revenue_type",
+    "url_parameter_key",
+];
+
+fn fill_is_valid(kind: &str, value: &str) -> bool {
+    let braced = value
+        .strip_prefix("{'")
+        .and_then(|v| v.strip_suffix("'}"))
+        .is_some_and(|v| !v.is_empty() && !v.contains('\''));
+    if !PLACEHOLDERS.contains(&kind) {
         return false;
-    };
-    let Some((_, suffix)) = rest.split_once('>') else {
-        return false;
-    };
-    id.len() > prefix.len() + suffix.len() && id.starts_with(prefix) && id.ends_with(suffix)
+    }
+    braced
+        || match kind {
+            "profile_attribute_id" => value.bytes().all(|b| b.is_ascii_digit()),
+            "currency" => value.len() == 3 && value.bytes().all(|b| b.is_ascii_uppercase()),
+            // Free-form strings: a bare value cannot be told apart from a typo.
+            _ => false,
+        }
+}
+
+/// The length of the template's fixed text when `id` fills its placeholder validly.
+fn template_fixed_len(template: &str, id: &str) -> Option<usize> {
+    let (prefix, rest) = template.split_once('<')?;
+    let (kind, suffix) = rest.split_once('>')?;
+    let value = id.strip_prefix(prefix)?.strip_suffix(suffix)?;
+    (!value.is_empty() && fill_is_valid(kind, value)).then_some(prefix.len() + suffix.len())
 }
 
 /// Entries in namespace `ns` (all when `None`) whose id, title or description contains `grep`
@@ -232,9 +263,65 @@ mod tests {
 
     #[test]
     fn lookup_fills_template_placeholder() {
-        let e = lookup("ym:ae2:customStringAttribute42").expect("template id");
-        assert_eq!(e.id, "ym:ae2:customStringAttribute<profile_attribute_id>");
-        assert!(lookup("ym:ae2:customStringAttribute").is_none());
+        let resolves = |id: &str| lookup(id).map(|e| e.id);
+        // One valid fill per placeholder kind.
+        for (id, template) in [
+            (
+                "ym:ae2:customStringAttribute42",
+                "ym:ae2:customStringAttribute<profile_attribute_id>",
+            ),
+            ("ym:r2:adRevenueUSD", "ym:r2:adRevenue<currency>"),
+            (
+                "ym:ec2:ecomRevenueInternalComponents{'gems'}",
+                "ym:ec2:ecomRevenueInternalComponents<app_currency>",
+            ),
+            (
+                "ym:ec2:ecomOrderPayloadValue{'color'}",
+                "ym:ec2:ecomOrderPayloadValue<param_key>",
+            ),
+            (
+                "ym:ce2:sumParamValues{'duration.max'}",
+                "ym:ce2:sumParamValues<param_value_path>",
+            ),
+            (
+                "ym:r2:inappRevenueTypeEvents{'subscription_started'}PerDevice",
+                "ym:r2:inappRevenueTypeEvents<inapp_revenue_type>PerDevice",
+            ),
+            (
+                "ym:i:urlParameter{'utm_source'}",
+                "ym:i:urlParameter<url_parameter_key>",
+            ),
+        ] {
+            assert_eq!(lookup(template).map(|e| e.id), Some(template), "{template}");
+            assert_eq!(resolves(id), Some(template), "{id}");
+        }
+        // A typo is not a fill: it stays a miss with its own nearest id.
+        assert_eq!(resolves("ym:r2:adRevenueEventz"), None);
+        assert_eq!(
+            nearest("ym:r2:adRevenueEventz"),
+            Some("ym:r2:adRevenueEvents")
+        );
+        // The most specific template wins over the broader `adRevenue<currency>`.
+        assert_eq!(
+            resolves("ym:r2:adRevenuePerDeviceUSD"),
+            Some("ym:r2:adRevenuePerDevice<currency>")
+        );
+        // Bare free-form fills, empty fills and bad shapes do not match.
+        assert_eq!(resolves("ym:ce2:sumParamValuesduration"), None);
+        assert_eq!(resolves("ym:ae2:customStringAttribute"), None);
+        assert_eq!(resolves("ym:ae2:customStringAttributeX1"), None);
+        assert_eq!(resolves("ym:r2:adRevenueusd"), None);
+        assert_eq!(resolves("ym:ce2:sumParamValues{''}"), None);
+    }
+
+    #[test]
+    fn every_placeholder_kind_has_a_rule() {
+        for e in &data().entries {
+            if let Some((_, rest)) = e.id.split_once('<') {
+                let kind = rest.split_once('>').unwrap().0;
+                assert!(PLACEHOLDERS.contains(&kind), "{}", e.id);
+            }
+        }
     }
 
     #[test]
@@ -273,7 +360,7 @@ mod tests {
         );
         // Equal distance: the shorter name wins.
         assert_eq!(
-            closest("user", [("users", "b"), ("usersX", "a")].into_iter()),
+            closest("user", [("users", "a"), ("use", "b")].into_iter()),
             Some((1, "b"))
         );
         assert_eq!(nearest("ym:CE:ALLEVENTS"), Some("ym:ce:allEvents"));
@@ -314,6 +401,30 @@ mod tests {
         assert!(!name.description.is_empty());
         assert!(logs_tables().contains(&"events"));
         assert!(logs_fields("no_such_table").is_empty());
+    }
+
+    #[test]
+    fn logs_fields_reconciled_with_schema() {
+        let field = |table: &str, name: &str| {
+            logs_fields(table)
+                .into_iter()
+                .find(|f| f.field == name)
+                .unwrap_or_else(|| panic!("{table}.{name}"))
+        };
+        for (table, name) in [
+            ("deeplinks", "device_type"),
+            ("sessions_starts", "original_device_model"),
+            ("postbacks", "ios_ifv"),
+            ("postbacks", "cost_model"),
+        ] {
+            assert_eq!(field(table, name).kind, "string", "{table}.{name}");
+        }
+        assert!(!field("postbacks", "ios_ifv").in_default);
+        assert!(
+            logs_fields("postbacks")
+                .iter()
+                .all(|f| !f.field.contains('('))
+        );
     }
 
     #[test]

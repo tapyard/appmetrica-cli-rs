@@ -183,7 +183,10 @@ def fetch(url, from_dir):
 def catalog_rows(page):
     """One row per h3 heading `ym:ns:name` under the Dimensions and Metrics h2 sections."""
     root = parse(page)
-    first = next(n for n in walk(root) if n.tag == "h3" and n.attrs.get("id", "").startswith("ym_"))
+    first = next((n for n in walk(root)
+                  if n.tag == "h3" and n.attrs.get("id", "").startswith("ym_")), None)
+    if first is None:
+        sys.exit("reference page: no `ym:` headings found")
     kind, rows, entry = None, [], None
     for child in first.parent.children:
         if isinstance(child, str):
@@ -261,48 +264,89 @@ def in_default(table, field):
     return field in DEFAULT_FIELDS.get(table, ())
 
 
+def field_name(raw):
+    """`cost_model (postback_type)` → `cost_model`: the docs annotate some names."""
+    return re.sub(r"\s*\(.*\)$", "", raw)
+
+
 def tsv(cols):
     return "\t".join(clean(c) for c in cols) + "\n"
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--from-dir", help="read saved pages from this directory")
-    args = ap.parse_args()
+# Sanity floors: a docs layout change that drops sections must fail, not shrink the data.
+MIN_METRICS, MIN_DIMENSIONS, MIN_NAMESPACES, MIN_LOGS_TABLES = 100, 1000, 15, 10
 
-    rows = catalog_rows(fetch(DIM_ALL, args.from_dir))
+
+def build_catalog(page):
+    rows = catalog_rows(page)
     ids = [r[1] for r in rows]
     if len(ids) != len(set(ids)):
         sys.exit("duplicate ids in the reference page")
+    metrics = sum(r[0] == "metric" for r in rows)
+    namespaces = len({r[2] for r in rows})
+    if (metrics < MIN_METRICS or len(rows) - metrics < MIN_DIMENSIONS
+            or namespaces < MIN_NAMESPACES):
+        sys.exit(f"reference page parsed to {metrics} metrics, {len(rows) - metrics} "
+                 f"dimensions, {namespaces} namespaces: layout changed?")
     rows.sort(key=lambda r: (r[0], r[2], r[1]))
-    with open(os.path.join(ROOT, "data", "catalog.tsv"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(tsv(["kind", "id", "namespace", "title", "filter_ops", "description"]))
-        f.writelines(tsv(r) for r in rows)
+    return rows
 
+
+def build_logs(fetch_page):
     out = []
-    for table, ref, fields, desc in table_sections(fetch(LOGS_ENDPOINTS, args.from_dir)):
+    for table, ref, listed, desc in table_sections(fetch_page(LOGS_ENDPOINTS)):
         # Not every section links its reference page; the page is then named after the table.
-        types = field_types(fetch(ref or f"{DOCS}mobile-api/logs/ref/{table}", args.from_dir))
+        types = {field_name(k): v for k, v in
+                 field_types(fetch_page(ref or f"{DOCS}mobile-api/logs/ref/{table}")).items()}
+        if not listed or not types:
+            sys.exit(f"logs table {table}: field list or reference schema not found")
+        desc = {field_name(k): v for k, v in desc.items()}
+        fields = []
+        # The comma list first, then fields only the description tables or the schema name.
+        for field in [field_name(f) for f in listed] + list(desc) + list(types):
+            if field not in fields:
+                fields.append(field)
         unknown = set(DEFAULT_FIELDS.get(table, ())) - set(fields)
         if unknown:
             sys.exit(f"preset fields not in {table}: {sorted(unknown)}")
-        seen = set()
-        for field in fields:
-            if field in seen:  # some docs lists repeat a field
-                continue
-            seen.add(field)
-            out.append((table, field, types.get(field, ""), desc.get(field, ""),
-                        "1" if in_default(table, field) else "0"))
-    if set(DEFAULT_FIELDS) - {r[0] for r in out}:
-        sys.exit(f"preset tables missing from the docs: {set(DEFAULT_FIELDS) - {r[0] for r in out}}")
-    out.sort(key=lambda r: r[0])  # stable: fields keep the docs order within a table
-    with open(os.path.join(ROOT, "data", "logs-fields.tsv"), "w", encoding="utf-8",
-              newline="\n") as f:
-        f.write(tsv(["table", "field", "type", "description", "in_default"]))
-        f.writelines(tsv(r) for r in out)
+        out.extend((table, field, types.get(field, ""), desc.get(field, ""),
+                    "1" if in_default(table, field) else "0") for field in fields)
+    tables = {r[0] for r in out}
+    if set(DEFAULT_FIELDS) - tables:
+        sys.exit(f"preset tables missing from the docs: {sorted(set(DEFAULT_FIELDS) - tables)}")
+    if len(tables) < MIN_LOGS_TABLES:
+        sys.exit(f"logs endpoints page parsed to {len(tables)} tables: layout changed?")
+    out.sort(key=lambda r: r[0])  # stable: fields keep their order within a table
+    return out
 
-    kinds = {k: sum(r[0] == k for r in rows) for k in ("metric", "dimension")}
-    print(f"catalog: {kinds['metric']} metrics, {kinds['dimension']} dimensions, "
+
+def write_atomic(path, header, rows):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write(tsv(header))
+        f.writelines(tsv(r) for r in rows)
+    os.replace(tmp, path)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--from-dir", help="read saved pages from this directory")
+    args = ap.parse_args(argv)
+
+    def fetch_page(url):
+        return fetch(url, args.from_dir)
+
+    # Everything is parsed and validated before either file is touched.
+    rows = build_catalog(fetch_page(DIM_ALL))
+    out = build_logs(fetch_page)
+    data = os.path.join(ROOT, "data")
+    write_atomic(os.path.join(data, "catalog.tsv"),
+                 ["kind", "id", "namespace", "title", "filter_ops", "description"], rows)
+    write_atomic(os.path.join(data, "logs-fields.tsv"),
+                 ["table", "field", "type", "description", "in_default"], out)
+
+    metrics = sum(r[0] == "metric" for r in rows)
+    print(f"catalog: {metrics} metrics, {len(rows) - metrics} dimensions, "
           f"{len({r[2] for r in rows})} namespaces; logs: {len({r[0] for r in out})} tables, "
           f"{len(out)} fields", file=sys.stderr)
 
