@@ -326,17 +326,11 @@ fn unknown_id_warnings(args: &QueryArgs, page: Option<&PageArgs>, token: &str) -
     let dimensions = cli::split_ids(&[mask(&args.dimensions.join(","))]);
     let sort = page.and_then(|p| p.sort.as_deref()).map(mask);
     let filter = args.filters.as_deref().map(mask);
-    let mut seen: Vec<(&str, Option<catalog::Kind>)> = Vec::new();
-    for (id, kind) in
-        catalog::request_ids(&metrics, &dimensions, sort.as_deref(), filter.as_deref())
-    {
-        if !id.is_empty() && !seen.iter().any(|(s, _)| *s == id) && catalog::lookup(id).is_none() {
-            seen.push((id, kind));
-        }
-    }
-    seen.into_iter()
-        .map(|(id, kind)| {
-            let line = match catalog::nearest(id, kind) {
+    catalog::request_ids(&metrics, &dimensions, sort.as_deref(), filter.as_deref())
+        .into_iter()
+        .filter(|(id, _)| !id.is_empty() && catalog::lookup(id).is_none())
+        .map(|(id, hint)| {
+            let line = match catalog::nearest(id, hint.kind) {
                 Some(near) => format!("warning: {id} is not in the catalog; nearest: {near}"),
                 None => format!("warning: {id} is not in the catalog"),
             };

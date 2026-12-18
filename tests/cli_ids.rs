@@ -629,3 +629,114 @@ fn russian_4002_suggests_a_metric() {
         )
     );
 }
+
+/// Runs `args` against one 400 whose only error message is `message`; returns stderr.
+fn stderr_on_400(message: &str, args: &[&str]) -> String {
+    let r = run(rejected(message), args);
+    assert_eq!(r.code, Some(4), "{}", r.stderr);
+    r.stderr
+}
+
+#[test]
+fn column_kind_drives_warning_and_hint() {
+    // Untyped, `sesion` is nearest to the dimension `session`; from -m it is a metric.
+    assert_eq!(
+        stderr_on_400("value: ym:ce:sesion", &["report", "-m", "ym:ce:sesion"]),
+        "warning: ym:ce:sesion is not in the catalog; nearest: ym:ce:sessions\n\
+         error: api: HTTP 400: value: ym:ce:sesion\n\
+         hint: nearest: ym:ce:sessions\n"
+    );
+    // Untyped, `devicss` is nearest to the metric `devices`; from -d it is a dimension.
+    assert_eq!(
+        stderr_on_400(
+            "value: ym:ce:devicss",
+            &["report", "-m", "ym:ce:allEvents", "-d", "ym:ce:devicss"]
+        ),
+        "warning: ym:ce:devicss is not in the catalog; nearest: ym:ce:device\n\
+         error: api: HTTP 400: value: ym:ce:devicss\n\
+         hint: nearest: ym:ce:device\n"
+    );
+}
+
+#[test]
+fn error_kind_drives_hint_for_ids_not_in_the_request() {
+    for (message, want) in [
+        (
+            "Incorrectly specified metric, value: ym:ce:sesion",
+            "ym:ce:sessions",
+        ),
+        (
+            "Неверно указана метрика, значение: ym:ce:sesion",
+            "ym:ce:sessions",
+        ),
+        ("value: ym:ce:sesion, error code: 4002", "ym:ce:sessions"),
+        (
+            "Incorrectly specified dimension, value: ym:ce:devicss",
+            "ym:ce:device",
+        ),
+        (
+            "Неверно указана группировка, значение: ym:ce:devicss",
+            "ym:ce:device",
+        ),
+        ("значение: ym:ce:devicss, код ошибки: 4001", "ym:ce:device"),
+    ] {
+        let stderr = stderr_on_400(message, &["report", "-m", "ym:ce:allEvents"]);
+        assert!(
+            stderr.ends_with(&format!("hint: nearest: {want}\n")),
+            "{message}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn error_kind_decides_where_the_request_is_unsure() {
+    let ru_4001 = "Неверно указана группировка, значение: ym:ce:devics, код ошибки: 4001";
+    // Filter-only id: either kind before the request, the 4001 after.
+    let stderr = stderr_on_400(
+        ru_4001,
+        &[
+            "report",
+            "-m",
+            "ym:ce:allEvents",
+            "-f",
+            "ym:ce:devics=='abc'",
+        ],
+    );
+    assert!(
+        stderr.ends_with("hint: nearest: ym:ce:device\n"),
+        "{stderr}"
+    );
+    // The same id in -m and -d.
+    let stderr = stderr_on_400(
+        ru_4001,
+        &["report", "-m", "ym:ce:devics", "-d", "ym:ce:devics"],
+    );
+    assert!(
+        stderr.ends_with("hint: nearest: ym:ce:device\n"),
+        "{stderr}"
+    );
+    // A sort typo one edit from a requested dimension.
+    assert_eq!(
+        stderr_on_400(
+            "Incorrectly specified dimension, value: ym:ce:eventLabell, code 4001",
+            &[
+                "report",
+                "-m",
+                "ym:ce:allEvents",
+                "-d",
+                "ym:ce:eventLabel",
+                "--sort",
+                "-ym:ce:eventLabell",
+            ],
+        ),
+        "warning: ym:ce:eventLabell is not in the catalog; nearest: ym:ce:eventLabel\n\
+         error: api: HTTP 400: Incorrectly specified dimension, value: ym:ce:eventLabell, code 4001\n\
+         hint: nearest: ym:ce:eventLabel\n"
+    );
+    // A firm -m kind is not overruled by the error.
+    let stderr = stderr_on_400(ru_4001, &["report", "-m", "ym:ce:devics"]);
+    assert!(
+        stderr.ends_with("hint: nearest: ym:ce:devices\n"),
+        "{stderr}"
+    );
+}

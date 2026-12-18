@@ -156,20 +156,28 @@ fn template_fixed_len(template: &str, id: &str) -> Option<usize> {
 /// The `ym:` ids in a filter expression, outside single-quoted strings (inside them `\\`
 /// escapes the next character), in order of appearance.
 pub fn ids_in_filter(expr: &str) -> Vec<&str> {
-    scan_ids(expr, true)
+    id_spans(expr, true)
+        .into_iter()
+        .map(|(a, b)| &expr[a..b])
+        .collect()
 }
 
 /// The `ym:` ids anywhere in `text` (e.g. an API error message), in order of appearance.
-pub fn ids_in_text(text: &str) -> Vec<&str> {
-    scan_ids(text, false)
+#[cfg(test)]
+fn ids_in_text(text: &str) -> Vec<&str> {
+    id_spans(text, false)
+        .into_iter()
+        .map(|(a, b)| &text[a..b])
+        .collect()
 }
 
-fn scan_ids(s: &str, skip_quoted: bool) -> Vec<&str> {
+/// Byte ranges of the ids in `s`, in order (both ends are ASCII, so char boundaries).
+fn id_spans(s: &str, skip_quoted: bool) -> Vec<(usize, usize)> {
     #[cfg(test)]
     test_counters::SCANS.with(|c| c.set(c.get() + 1));
     let b = s.as_bytes();
     let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
-    let (mut ids, mut i, mut quoted) = (Vec::new(), 0, false);
+    let (mut spans, mut i, mut quoted) = (Vec::new(), 0, false);
     while i < b.len() {
         if quoted {
             match b[i] {
@@ -186,7 +194,7 @@ fn scan_ids(s: &str, skip_quoted: bool) -> Vec<&str> {
         } else if b[i..].starts_with(b"ym:") && (i == 0 || !ident(b[i - 1])) {
             match id_end(b, i + 3) {
                 Some(end) => {
-                    ids.push(&s[i..end]);
+                    spans.push((i, end));
                     i = end;
                 }
                 None => i += 3,
@@ -195,7 +203,7 @@ fn scan_ids(s: &str, skip_quoted: bool) -> Vec<&str> {
             i += 1;
         }
     }
-    ids
+    spans
 }
 
 /// End of an id `ym:<ns>:<name>` whose namespace starts at `j`, or `None` when the text there
@@ -245,26 +253,20 @@ fn id_end(b: &[u8], mut j: usize) -> Option<usize> {
 
 /// `nearest: <id>[, <id>]` for the ids in an API error text that the catalog does not know;
 /// `None` when every id there is known (or there is none).
-pub fn rejected_ids_hint(text: &str, request: &[(&str, Option<Kind>)]) -> Option<String> {
-    // Distinct ids first (in order of appearance, at most a few): a long error body that
-    // repeats an id must not cost one nearest-id search per repetition.
-    let mut ids: Vec<&str> = Vec::new();
-    for id in ids_in_text(text) {
-        if !ids.contains(&id) {
-            ids.push(id);
-            if ids.len() == MAX_HINT_IDS {
-                break;
-            }
-        }
-    }
+pub fn rejected_ids_hint(text: &str, request: &[(&str, KindHint)]) -> Option<String> {
     let mut near: Vec<&str> = Vec::new();
-    for id in ids {
-        let kind = match request.iter().find(|(r, _)| *r == id) {
-            Some((_, kind)) => *kind,
-            None => kind_named_near(text, id),
+    for (id, said) in error_kinds(text) {
+        if lookup(id).is_some() {
+            continue;
+        }
+        // A firm column kind wins; else what the error says about this id; else the request's
+        // weaker preference (an inferred sort kind) or either kind.
+        let asked = request.iter().find(|(r, _)| *r == id).map(|(_, k)| *k);
+        let kind = match asked {
+            Some(KindHint { kind, firm: true }) => kind,
+            _ => said.or(asked.and_then(|k| k.kind)),
         };
-        if lookup(id).is_none()
-            && let Some(n) = nearest(id, kind)
+        if let Some(n) = nearest(id, kind)
             && !near.contains(&n)
         {
             near.push(n);
@@ -273,21 +275,72 @@ pub fn rejected_ids_hint(text: &str, request: &[(&str, Option<Kind>)]) -> Option
     (!near.is_empty()).then(|| format!("nearest: {}", near.join(", ")))
 }
 
-/// The kind an API error says `id` is, from the `;`-separated message part that names it: the
-/// error code (4002 metric, 4001 dimension) first, else the words (English or Russian).
-fn kind_named_near(text: &str, id: &str) -> Option<Kind> {
-    let part = text.split(';').find(|p| p.contains(id))?.to_lowercase();
-    if part.contains("4002") {
-        Some(Kind::Metric)
-    } else if part.contains("4001") {
-        Some(Kind::Dimension)
-    } else if part.contains("metric") || part.contains("метрик") {
-        Some(Kind::Metric)
-    } else if part.contains("dimension") || part.contains("группировк") {
-        Some(Kind::Dimension)
-    } else {
-        None
+/// The distinct ids of an API error text (first-seen order, at most `MAX_HINT_IDS`, so a long
+/// body repeating an id costs one search), each with the kind the text gives its first
+/// occurrence (see `occurrence_kind`).
+fn error_kinds(text: &str) -> Vec<(&str, Option<Kind>)> {
+    let spans = id_spans(text, false);
+    let mut out: Vec<(&str, Option<Kind>)> = Vec::new();
+    for (k, &(start, end)) in spans.iter().enumerate() {
+        let id = &text[start..end];
+        if out.iter().any(|(seen, _)| *seen == id) {
+            continue;
+        }
+        let before_start = if k == 0 { 0 } else { spans[k - 1].1 };
+        let after_end = spans.get(k + 1).map_or(text.len(), |s| s.0);
+        let kind = occurrence_kind(&text[before_start..start], &text[end..after_end]);
+        out.push((id, kind));
+        if out.len() == MAX_HINT_IDS {
+            break;
+        }
     }
+    out
+}
+
+/// Text examined on each side of an id occurrence, in chars.
+const CLAUSE_CHARS: usize = 200;
+
+/// The kind an error clause gives one id occurrence, from the text between it and its
+/// neighbouring ids, cut at `;` (which separates the API's messages): the error code after it
+/// (`4002` metric, `4001` dimension, as a separate number) first, else the label word before
+/// it (`metric`/`метрика`, `dimension`/`группировка`). Conflicting evidence on one side means
+/// no kind.
+fn occurrence_kind(before: &str, after: &str) -> Option<Kind> {
+    let before = before.rsplit(';').next().unwrap_or_default();
+    let after = after.split(';').next().unwrap_or_default();
+    let skip = before.chars().count().saturating_sub(CLAUSE_CHARS);
+    let before: String = before.chars().skip(skip).collect();
+    let after: String = after.chars().take(CLAUSE_CHARS).collect();
+    let one = |kinds: Vec<Kind>| match kinds.as_slice() {
+        [first, rest @ ..] if rest.iter().all(|k| k == first) => Some(*first),
+        _ => None,
+    };
+    let codes: Vec<Kind> = after
+        .split(|c: char| !c.is_alphanumeric())
+        .filter_map(|w| match w {
+            "4002" => Some(Kind::Metric),
+            "4001" => Some(Kind::Dimension),
+            _ => None,
+        })
+        .collect();
+    if !codes.is_empty() {
+        return one(codes);
+    }
+    let labels: Vec<Kind> = before
+        .split(|c: char| !c.is_alphanumeric())
+        .filter_map(|w| {
+            let w = w.to_lowercase();
+            if w == "metric" || w == "metrics" || w.starts_with("метрик") {
+                Some(Kind::Metric)
+            } else if w == "dimension" || w == "dimensions" || w.starts_with("группировк")
+            {
+                Some(Kind::Dimension)
+            } else {
+                None
+            }
+        })
+        .collect();
+    one(labels)
 }
 
 /// Most distinct ids of one API error that get a nearest-id search.
@@ -333,12 +386,13 @@ pub fn search(ns: Option<&str>, grep: Option<&str>) -> Vec<&'static Entry> {
 ///
 /// For `ym:<ns>:<name>`: candidates are the ids of namespace `ns` (case-insensitive), or every
 /// id when that namespace is unknown; of those, only entries of `kind` when it is given and the
-/// pool has any. Ranking (see `closest`): candidates whose name contains the typed name as a
-/// case-folded subsequence first (`evnts` → `allEvents`), then case-folded Levenshtein distance
-/// between name parts, the shorter name, the lexicographically smaller id. A well-shaped id
-/// always gets an answer while the catalog is not empty.
-/// Any other input is compared as a bare name against all ids and gets an answer only when the
-/// distance is at most a third of its length (a plausible typo), else `None`.
+/// pool has any. Ranking (see `closest`): case-folded Levenshtein distance between name parts,
+/// except that beyond two edits a candidate containing the typed name as a case-folded
+/// subsequence comes first (`evnts` → `allEvents`); ties go to the shorter name, then the
+/// lexicographically smaller id. A well-shaped id always gets an answer while the catalog is
+/// not empty.
+/// Any other input is compared as a bare name against all ids (of `kind`, as above) and gets an
+/// answer only when the distance is at most a third of its length (a plausible typo).
 pub fn nearest(id: &str, kind: Option<Kind>) -> Option<&'static str> {
     #[cfg(test)]
     test_counters::SEARCHES.with(|c| c.set(c.get() + 1));
@@ -347,58 +401,114 @@ pub fn nearest(id: &str, kind: Option<Kind>) -> Option<&'static str> {
         .strip_prefix("ym:")
         .and_then(|rest| rest.split_once(':'))
         .filter(|(ns, name)| !ns.is_empty() && !name.is_empty());
-    let Some((ns, name)) = shaped else {
-        let (dist, best) = closest(id, entries.iter().map(|e| (name_part(e.id), e.id)))?;
-        return (dist * 3 <= id.chars().count()).then_some(best);
+    let (name, mut pool): (&str, Vec<&Entry>) = match shaped {
+        Some((ns, name)) => {
+            let same: Vec<&Entry> = entries
+                .iter()
+                .filter(|e| e.namespace.eq_ignore_ascii_case(ns))
+                .collect();
+            (
+                name,
+                if same.is_empty() {
+                    entries.iter().collect()
+                } else {
+                    same
+                },
+            )
+        }
+        None => (id, entries.iter().collect()),
     };
-    let mut pool: Vec<&Entry> = entries
-        .iter()
-        .filter(|e| e.namespace.eq_ignore_ascii_case(ns))
-        .collect();
-    if pool.is_empty() {
-        pool = entries.iter().collect();
-    }
     if let Some(kind) = kind
         && pool.iter().any(|e| e.kind == kind)
     {
         pool.retain(|e| e.kind == kind);
     }
-    closest(name, pool.iter().map(|e| (name_part(e.id), e.id))).map(|(_, id)| id)
+    let (dist, best) = closest(name, pool.iter().map(|e| (name_part(e.id), e.id)))?;
+    (shaped.is_some() || dist * 3 <= id.chars().count()).then_some(best)
 }
 
-/// The ids a reporting request names, each with the kind to prefer for a suggestion: metrics
-/// from `-m`, dimensions from `-d`, either kind from the filter; the sort id names a metric
-/// unless it is one of the dimensions or its name is a dimension's name somewhere.
+/// How firmly a request says which kind an id is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KindHint {
+    /// The kind to prefer for a suggestion; `None` for either.
+    pub kind: Option<Kind>,
+    /// Given by exactly one of `-m`/`-d`; an API error cannot overrule it.
+    pub firm: bool,
+}
+
+/// The distinct ids a reporting request names (first-seen order), each with the kind to
+/// prefer for a suggestion: metric from `-m`, dimension from `-d` (firm; an id in both is
+/// either), either kind from the filter. The sort id is a dimension when it is one edit from a
+/// requested dimension, either kind when its name is a dimension's name in some namespace
+/// (templates filled), else a metric; these are preferences, not firm.
 pub fn request_ids<'a>(
     metrics: &'a [String],
     dimensions: &'a [String],
     sort: Option<&'a str>,
     filter: Option<&'a str>,
-) -> Vec<(&'a str, Option<Kind>)> {
-    let mut ids: Vec<(&str, Option<Kind>)> = Vec::new();
-    ids.extend(metrics.iter().map(|m| (m.as_str(), Some(Kind::Metric))));
-    ids.extend(
+) -> Vec<(&'a str, KindHint)> {
+    let firm = |kind| KindHint {
+        kind: Some(kind),
+        firm: true,
+    };
+    let weak = |kind| KindHint { kind, firm: false };
+    let mut found: Vec<(&str, KindHint)> = Vec::new();
+    found.extend(metrics.iter().map(|m| (m.as_str(), firm(Kind::Metric))));
+    found.extend(
         dimensions
             .iter()
-            .map(|d| (d.as_str(), Some(Kind::Dimension))),
+            .map(|d| (d.as_str(), firm(Kind::Dimension))),
     );
     if let Some(sort) = sort.map(|s| s.strip_prefix('-').unwrap_or(s)) {
-        let name = name_part(sort);
-        let dimension = dimensions.iter().any(|d| d == sort)
-            || data()
-                .entries
-                .iter()
-                .any(|e| e.kind == Kind::Dimension && name_part(e.id).eq_ignore_ascii_case(name));
-        ids.push((sort, if dimension { None } else { Some(Kind::Metric) }));
+        found.push((sort, weak(sort_kind(sort, dimensions))));
     }
-    ids.extend(
-        filter
-            .map(ids_in_filter)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|id| (id, None)),
-    );
+    if let Some(filter) = filter {
+        found.extend(ids_in_filter(filter).into_iter().map(|id| (id, weak(None))));
+    }
+    let mut ids: Vec<(&str, KindHint)> = Vec::new();
+    for (id, hint) in found {
+        match ids.iter_mut().find(|(seen, _)| *seen == id) {
+            None => ids.push((id, hint)),
+            Some((_, have)) => *have = merge(*have, hint),
+        }
+    }
     ids
+}
+
+/// Two pieces of evidence about one id: firm beats weak; disagreement at equal strength means
+/// either kind (firm when both were firm, so an error kind can decide).
+fn merge(a: KindHint, b: KindHint) -> KindHint {
+    match (a.firm, b.firm) {
+        (true, false) => a,
+        (false, true) => b,
+        _ if a.kind == b.kind => a,
+        _ => KindHint {
+            kind: None,
+            firm: false,
+        },
+    }
+}
+
+/// See `request_ids`.
+fn sort_kind(sort: &str, dimensions: &[String]) -> Option<Kind> {
+    let folded = sort.to_lowercase();
+    if dimensions
+        .iter()
+        .any(|d| levenshtein(&folded, &d.to_lowercase()) <= 1)
+    {
+        return Some(Kind::Dimension);
+    }
+    let name = name_part(sort);
+    let named_dimension = data().entries.iter().any(|e| {
+        e.kind == Kind::Dimension
+            && (name_part(e.id).eq_ignore_ascii_case(name)
+                || template_fixed_len(e.id, &format!("ym:{}:{name}", e.namespace)).is_some())
+    });
+    if named_dimension {
+        None
+    } else {
+        Some(Kind::Metric)
+    }
 }
 
 fn name_part(id: &str) -> &str {
@@ -420,8 +530,9 @@ fn closest<'a>(
     candidates
         .map(|(cand, id)| {
             let cand = cand.to_lowercase();
-            let missing = !is_subsequence(&name, &cand);
-            (missing, levenshtein(&name, &cand), cand.len(), id)
+            let dist = levenshtein(&name, &cand);
+            let far_and_unrelated = dist > 2 && !is_subsequence(&name, &cand);
+            (far_and_unrelated, dist, cand.len(), id)
         })
         .min()
         .map(|(_, dist, _, id)| (dist, id))
@@ -842,61 +953,219 @@ mod tests {
     }
 
     #[test]
-    fn request_ids_carry_their_kind() {
-        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-        let (m, d) = (s(&["ym:ce:evnts"]), s(&["ym:ce:eventLabell"]));
+    fn one_edit_corrections_beat_distant_subsequences() {
+        let d = Some(Kind::Dimension);
+        // Plurals of dimensions: one edit away, though a longer name also contains the letters.
+        for (typed, want) in [
+            ("ym:ce:appVersions", "ym:ce:appVersion"),
+            ("ym:cr:crashGroups", "ym:cr:crashGroup"),
+            ("ym:ge:appIDs", "ym:ge:appID"),
+            ("ym:cr2:crashReasons", "ym:cr2:crashReason"),
+            ("ym:u:datee", "ym:u:date"),
+        ] {
+            assert_eq!(nearest(typed, d), Some(want), "{typed}");
+            assert_eq!(nearest(typed, None), Some(want), "{typed} untyped");
+        }
+        // Beyond two edits a subsequence match still wins.
         assert_eq!(
-            request_ids(&m, &d, Some("-ym:ce:allEventz"), Some("ym:ce:x=='a'")),
-            [
-                ("ym:ce:evnts", Some(Kind::Metric)),
-                ("ym:ce:eventLabell", Some(Kind::Dimension)),
-                ("ym:ce:allEventz", Some(Kind::Metric)),
-                ("ym:ce:x", None),
-            ]
+            nearest("ym:ce:evnts", Some(Kind::Metric)),
+            Some("ym:ce:allEvents")
         );
-        // Sorting by a dimension (one of `-d`, or a dimension name anywhere) takes either kind.
+        // The original shorter-name tie: both one edit from `user`.
         assert_eq!(
-            request_ids(&m, &d, Some("ym:ce:eventLabell"), None)[2].1,
-            None
-        );
-        assert_eq!(
-            request_ids(&m, &[], Some("ym:zz:eventLabel"), None)[1].1,
-            None
+            closest("user", [("users", "a"), ("use", "b")].into_iter()),
+            Some((1, "b"))
         );
     }
 
     #[test]
-    fn hint_kind_from_request_or_message() {
-        let request = [("ym:ce:devics", Some(Kind::Dimension))];
+    fn bare_ids_follow_the_kind_too() {
         assert_eq!(
-            rejected_ids_hint("value: ym:ce:devics", &request).as_deref(),
-            Some("nearest: ym:ce:device")
+            nearest("sesion", Some(Kind::Metric)),
+            Some("ym:ce:sessions")
         );
-        for (message, want) in [
+        assert_eq!(nearest("sesion", None), Some("ym:ae2:session"));
+        assert_eq!(nearest("devics", Some(Kind::Metric)), Some("ym:ce:devices"));
+        assert_eq!(
+            nearest("devics", Some(Kind::Dimension)),
+            Some("ym:ae2:device")
+        );
+        assert_eq!(nearest("appVersions", None), Some("ym:ae2:appVersion"));
+    }
+
+    fn strings(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+
+    const FIRM_M: KindHint = KindHint {
+        kind: Some(Kind::Metric),
+        firm: true,
+    };
+    const FIRM_D: KindHint = KindHint {
+        kind: Some(Kind::Dimension),
+        firm: true,
+    };
+    const WEAK_M: KindHint = KindHint {
+        kind: Some(Kind::Metric),
+        firm: false,
+    };
+    const WEAK_D: KindHint = KindHint {
+        kind: Some(Kind::Dimension),
+        firm: false,
+    };
+    const EITHER: KindHint = KindHint {
+        kind: None,
+        firm: false,
+    };
+
+    #[test]
+    fn request_ids_carry_their_kind() {
+        let (m, d) = (strings(&["ym:ce:evnts"]), strings(&["ym:ce:eventLabell"]));
+        assert_eq!(
+            request_ids(
+                &m,
+                &d,
+                Some("-ym:ce:allEventz"),
+                Some("ym:ce:x=='a' AND ym:ce:evnts>1")
+            ),
+            [
+                ("ym:ce:evnts", FIRM_M),
+                ("ym:ce:eventLabell", FIRM_D),
+                ("ym:ce:allEventz", WEAK_M),
+                ("ym:ce:x", EITHER),
+            ]
+        );
+        // A sort id one edit from a requested dimension is a dimension.
+        let d = strings(&["ym:ce:eventLabel"]);
+        assert_eq!(
+            request_ids(&[], &d, Some("-ym:ce:eventLabell"), None)[1],
+            ("ym:ce:eventLabell", WEAK_D)
+        );
+        // A dimension's name elsewhere, plain or filling a template: either kind.
+        assert_eq!(
+            request_ids(&[], &[], Some("ym:zz:eventLabel"), None)[0].1,
+            EITHER
+        );
+        assert_eq!(
+            request_ids(&[], &[], Some("ym:zz:paramValue{'a,b'}"), None)[0].1,
+            EITHER
+        );
+        // An id given in both -m and -d: either kind, so the error can decide.
+        let both = strings(&["ym:ce:devics"]);
+        assert_eq!(
+            request_ids(&both, &both, None, None),
+            [("ym:ce:devics", EITHER)]
+        );
+        // A repeated dimension stays firm through sort and filter.
+        assert_eq!(
+            request_ids(&[], &both, Some("ym:ce:devics"), Some("ym:ce:devics=='a'")),
+            [("ym:ce:devics", FIRM_D)]
+        );
+    }
+
+    #[test]
+    fn error_kinds_belong_to_their_occurrence() {
+        use Kind::{Dimension as D, Metric as M};
+        for (text, want) in [
+            // One id is a prefix of the other; each gets its own code.
             (
-                "Incorrectly specified metric, value: ym:ce:devics",
-                "ym:ce:devices",
+                "Invalid metric ym:ce:devicss, code 4002; Invalid dimension ym:ce:devics, code 4001",
+                vec![("ym:ce:devicss", Some(M)), ("ym:ce:devics", Some(D))],
+            ),
+            // One clause, two labels.
+            (
+                "Invalid metric ym:ce:evnts and dimension ym:ce:eventLabell",
+                vec![("ym:ce:evnts", Some(M)), ("ym:ce:eventLabell", Some(D))],
             ),
             (
-                "Неверно указана метрика, значение: ym:ce:devics",
-                "ym:ce:devices",
+                "Неверно указана метрика, значение: ym:ce:evnts, код ошибки: 4002, неверно \
+                 указана группировка, значение: ym:ce:eventLabell, код ошибки: 4001",
+                vec![("ym:ce:evnts", Some(M)), ("ym:ce:eventLabell", Some(D))],
             ),
-            ("значение: ym:ce:devics, код ошибки: 4002", "ym:ce:devices"),
+            // Digits inside the id are not a code.
             (
-                "Incorrectly specified dimension, value: ym:ce:devics",
-                "ym:ce:device",
+                "Incorrectly specified dimension, value: ym:ce:appID4002, error code: 4001",
+                vec![("ym:ce:appID4002", Some(D))],
+            ),
+            // `AppMetrica` is not the word `metric`.
+            (
+                "AppMetrica: incorrect dimension, value: ym:ce:devics",
+                vec![("ym:ce:devics", Some(D))],
+            ),
+            // A `;` inside a braced fill is part of the id.
+            (
+                "value: ym:ce:paramValuee{'a;b'}, code 4002",
+                vec![("ym:ce:paramValuee{'a;b'}", Some(M))],
+            ),
+            // No evidence, or conflicting evidence: either kind.
+            ("value: ym:ce:devics", vec![("ym:ce:devics", None)]),
+            (
+                "metric or dimension ym:ce:devics",
+                vec![("ym:ce:devics", None)],
             ),
             (
-                "Неверно указана группировка, значение: ym:ce:devics",
-                "ym:ce:device",
+                "ym:ce:devics: codes 4001, 4002",
+                vec![("ym:ce:devics", None)],
             ),
-            ("value: ym:ce:devics, code 4001", "ym:ce:device"),
         ] {
-            assert_eq!(
-                rejected_ids_hint(message, &[]),
-                Some(format!("nearest: {want}")),
-                "{message}"
-            );
+            assert_eq!(error_kinds(text), want, "{text}");
         }
+    }
+
+    #[test]
+    fn hint_kind_order() {
+        let hint = |text: &str, request: &[(&str, KindHint)]| rejected_ids_hint(text, request);
+        let some = |s: &str| Some(format!("nearest: {s}"));
+        // Message-only, each language and code (untyped would give `session` / `devices`).
+        for (text, want) in [
+            (
+                "Incorrectly specified metric, value: ym:ce:sesion",
+                "ym:ce:sessions",
+            ),
+            (
+                "Неверно указана метрика, значение: ym:ce:sesion",
+                "ym:ce:sessions",
+            ),
+            ("value: ym:ce:sesion, code 4002", "ym:ce:sessions"),
+            (
+                "Incorrectly specified dimension, value: ym:ce:devicss",
+                "ym:ce:device",
+            ),
+            (
+                "Неверно указана группировка, значение: ym:ce:devicss",
+                "ym:ce:device",
+            ),
+            ("value: ym:ce:devicss, код ошибки: 4001", "ym:ce:device"),
+        ] {
+            assert_eq!(hint(text, &[]), some(want), "{text}");
+        }
+        assert_eq!(hint("value: ym:ce:sesion", &[]), some("ym:ce:session"));
+        // The prefix pair yields both suggestions.
+        assert_eq!(
+            hint(
+                "Invalid metric ym:ce:devicss, code 4002; Invalid dimension ym:ce:devics, code 4001",
+                &[]
+            ),
+            some("ym:ce:devices, ym:ce:device")
+        );
+        // A firm column kind beats the error; the error beats a weak or missing kind.
+        let text = "Неверно указана группировка, значение: ym:ce:devics, код ошибки: 4001";
+        assert_eq!(
+            hint(text, &[("ym:ce:devics", FIRM_M)]),
+            some("ym:ce:devices")
+        );
+        assert_eq!(
+            hint(text, &[("ym:ce:devics", WEAK_M)]),
+            some("ym:ce:device")
+        );
+        assert_eq!(
+            hint(text, &[("ym:ce:devics", EITHER)]),
+            some("ym:ce:device")
+        );
+        // Without error evidence the weak kind applies.
+        assert_eq!(
+            hint("value: ym:ce:sesion", &[("ym:ce:sesion", WEAK_M)]),
+            some("ym:ce:sessions")
+        );
     }
 }
