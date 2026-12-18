@@ -131,7 +131,7 @@ fn parse_body(response: &mut Response<ureq::Body>) -> Result<Value, AppError> {
     Ok(value)
 }
 
-/// The API's `message` field, or a short excerpt of the body when there is none.
+/// The API's `message` field, or a short excerpt of the body (secrets filtered) when there is none.
 fn api_message(response: &mut Response<ureq::Body>) -> String {
     let text = response
         .body_mut()
@@ -139,12 +139,23 @@ fn api_message(response: &mut Response<ureq::Body>) -> String {
         .limit(BODY_LIMIT)
         .read_to_string()
         .unwrap_or_default();
-    if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(&text)
-        && let Some(Value::String(message)) = map.get("message")
-    {
-        return message.clone();
-    }
-    let excerpt: String = text.trim().chars().take(EXCERPT_CHARS).collect();
+    let message = match serde_json::from_str::<Value>(&text) {
+        Ok(Value::Object(map)) if map.get("message").is_some_and(Value::is_string) => {
+            map["message"].as_str().unwrap_or_default().to_string()
+        }
+        Ok(mut value) => {
+            redact_secrets(&mut value);
+            value.to_string()
+        }
+        Err(_) => text,
+    };
+    // Server text may carry terminal escape sequences; only tabs survive among control chars.
+    let excerpt: String = message
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control() || *c == '\t')
+        .take(EXCERPT_CHARS)
+        .collect();
     if excerpt.is_empty() {
         "no message".to_string()
     } else {

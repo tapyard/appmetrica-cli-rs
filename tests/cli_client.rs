@@ -61,8 +61,10 @@ fn retries_429_then_ok() {
 
 #[test]
 fn retries_420_until_quota_exit_5() {
+    let started = Instant::now();
     let (fake, output) = run_get((0..4).map(|_| Reply::text(420, "slow down")).collect());
     assert_exit(&output, 5, "error: quota: HTTP 420 after 4 attempts");
+    assert!(started.elapsed() >= Duration::from_secs(7));
     assert_gets(&fake, 4);
 }
 
@@ -198,4 +200,62 @@ fn redirect_to_other_host_drops_authorization() {
         ("GET", "/elsewhere")
     );
     assert_eq!(reqs[0].header("authorization"), None);
+}
+
+#[test]
+fn retries_503_then_ok() {
+    let started = Instant::now();
+    let (fake, output) = run_get(vec![
+        Reply::text(503, "unavailable"),
+        Reply::json(200, &json!({"applications": []})),
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    assert!(started.elapsed() >= Duration::from_secs(1));
+    assert_gets(&fake, 2);
+}
+
+#[test]
+fn error_body_without_message_is_secrets_filtered() {
+    let (fake, output) = run_get(vec![Reply::json(
+        400,
+        &json!({"code": 400, "import_token": "SECRETIMPORT", "errors": [{"api_key128": "SECRETKEY"}]}),
+    )]);
+    assert_exit(&output, 4, "error: api: HTTP 400: ");
+    let stderr = text(&output.stderr);
+    assert!(
+        !stderr.contains("SECRETIMPORT") && !stderr.contains("SECRETKEY"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("<redacted>"), "{stderr}");
+    assert_gets(&fake, 1);
+}
+
+#[test]
+fn error_text_control_chars_are_stripped() {
+    let (fake, output) = run_get(vec![Reply::json(
+        400,
+        &json!({"message": "bad\u{1b}[31m value\r\nnext\tcol"}),
+    )]);
+    assert_exit(&output, 4, "error: api: HTTP 400: bad[31m valuenext\tcol\n");
+    assert!(!output.stderr.contains(&0x1b));
+    assert_gets(&fake, 1);
+}
+
+#[test]
+fn tls_failure_is_network_exit_7_not_a_panic() {
+    // Accepts and closes at once: the TLS handshake fails, which needs a working crypto provider.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            drop(stream);
+        }
+    });
+    let home = TempDir::new().unwrap();
+    let output = cli(&format!("https://127.0.0.1:{port}"), &home)
+        .args(["get", PATH])
+        .output()
+        .unwrap();
+    assert_exit(&output, 7, "error: network: ");
+    assert!(!text(&output.stderr).contains("panicked"));
 }

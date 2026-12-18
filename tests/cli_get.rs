@@ -201,3 +201,29 @@ fn broken_pipe_on_stdout_exits_0_silently() {
     assert!(output.stderr.is_empty(), "{}", text(&output.stderr));
     assert_eq!(fake.requests().len(), 1);
 }
+
+#[test]
+fn plain_http_host_is_refused_unless_loopback() {
+    let home = TempDir::new().unwrap();
+    for host in [
+        "http://api.example.com",
+        "http://localhost@api.example.com",
+        "ftp://127.0.0.1",
+        "api.example.com",
+    ] {
+        cli(host, &home)
+            .args(["get", "/management/v1/applications"])
+            .assert()
+            .code(2)
+            .stderr(predicates::str::contains("hint: "));
+    }
+    let fake = Fake::start(vec![Reply::json(200, &json!({}))]);
+    let local = fake.url().replace("127.0.0.1", "localhost");
+    cli(&local, &home).args(["get", "/x"]).assert().success();
+    let reqs = fake.requests();
+    assert_eq!(reqs.len(), 1);
+    assert_eq!(
+        (reqs[0].method.as_str(), reqs[0].path.as_str()),
+        ("GET", "/x")
+    );
+}

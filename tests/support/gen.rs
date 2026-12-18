@@ -59,9 +59,25 @@ fn app_object(rng: &mut StdRng, i: usize) -> Value {
         "api_key128": format!("{}-{}-{}-{}-{}", hex(rng, 8), hex(rng, 4), hex(rng, 4), hex(rng, 4), hex(rng, 12)),
         "import_token": hex(rng, 32),
         "post_api_key": hex(rng, 32),
-        "team_id": rng.random_range(1..10_000u32),
+        "team_id": rng.random_range(1..10_000u32).to_string(),
         "organization_id": rng.random_range(1..10_000u32),
         "uid": rng.random_range(1_000_000..9_999_999u64),
+        "metrika_counters": (0..rng.random_range(1..3usize))
+            .map(|_| rng.random_range(10_000_000..99_999_999u64))
+            .collect::<Vec<_>>(),
+        "notification_email": format!("user{}@example.com", i + 1),
+        "organization_features": (0..rng.random_range(1..3usize))
+            .map(|n| json!({ "name": format!("feature_{n}") }))
+            .collect::<Vec<_>>(),
+        "partial_export_enabled": rng.random_bool(0.5),
+        "reattribution_enabled": rng.random_bool(0.5),
+        "reattribution_inactivity_window_seconds": rng.random_range(1..60u32) * 86_400,
+        "redownload_exclusion_window_seconds": rng.random_range(1..60u32) * 86_400,
+        "redownload_inactivity_window_seconds": rng.random_range(1..60u32) * 86_400,
+        "reengagement_inactivity_window_seconds": rng.random_range(1..60u32) * 86_400,
+        "universal_link": format!("https://demo{}.example.com/link", i + 1),
+        "use_universal_links": rng.random_bool(0.5),
+        "vendor_data": rng.random_bool(0.5),
     })
 }
 

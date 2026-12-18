@@ -48,9 +48,21 @@ fn generators_are_deterministic_and_complete() {
         "api_key128:string",
         "import_token:string",
         "post_api_key:string",
-        "team_id:number",
+        "team_id:string",
         "organization_id:number",
         "uid:number",
+        "metrika_counters[]:number",
+        "notification_email:string",
+        "organization_features[].name:string",
+        "partial_export_enabled:bool",
+        "reattribution_enabled:bool",
+        "reattribution_inactivity_window_seconds:number",
+        "redownload_exclusion_window_seconds:number",
+        "redownload_inactivity_window_seconds:number",
+        "reengagement_inactivity_window_seconds:number",
+        "universal_link:string",
+        "use_universal_links:bool",
+        "vendor_data:bool",
     ] {
         assert!(shape.contains(&format!("application.{field}")), "{field}");
     }
