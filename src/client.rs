@@ -60,14 +60,34 @@ impl Client {
 
     /// GETs `path` and returns its JSON body after the secrets filter.
     pub fn get_json(&self, path: &str, query: &[(&str, String)]) -> Result<Value, AppError> {
-        self.fetch_json(path, query).map_err(|e| AppError {
-            message: redact_token(&e.message, &self.token),
-            hint: e.hint.map(|h| redact_token(&h, &self.token)),
-            ..e
-        })
+        self.get(path, query, false)
     }
 
-    fn fetch_json(&self, path: &str, query: &[(&str, String)]) -> Result<Value, AppError> {
+    /// `get_json` for `report`, `series` and `drill`: an HTTP 400 naming ids the catalog does
+    /// not know gets `hint: nearest: …`.
+    pub fn get_reporting_json(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+    ) -> Result<Value, AppError> {
+        self.get(path, query, true)
+    }
+
+    fn get(&self, path: &str, query: &[(&str, String)], id_hints: bool) -> Result<Value, AppError> {
+        self.fetch_json(path, query, id_hints)
+            .map_err(|e| AppError {
+                message: redact_token(&e.message, &self.token),
+                hint: e.hint.map(|h| redact_token(&h, &self.token)),
+                ..e
+            })
+    }
+
+    fn fetch_json(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        id_hints: bool,
+    ) -> Result<Value, AppError> {
         let url = format!("{}{}", self.host, path);
         let mut attempt = 0;
         loop {
@@ -103,15 +123,23 @@ impl Client {
                 _ => {
                     let message = api_message(&mut response, &self.token);
                     let error = AppError::api(format!("HTTP {status}: {}", excerpt(&message)));
-                    // A rejected id is named in the full text, which the excerpt may cut.
-                    Err(match catalog::rejected_ids_hint(&message) {
-                        Some(hint) if status == 400 => error.with_hint(hint),
-                        _ => error,
+                    Err(match id_hint(status, id_hints, &message) {
+                        Some(hint) => error.with_hint(hint),
+                        None => error,
                     })
                 }
             };
         }
     }
+}
+
+/// The nearest-id hint for a reporting HTTP 400; nothing is scanned otherwise. It reads the full
+/// text, as the excerpt may cut the rejected id.
+fn id_hint(status: u16, id_hints: bool, message: &str) -> Option<String> {
+    if status != 400 || !id_hints {
+        return None;
+    }
+    catalog::rejected_ids_hint(message)
 }
 
 fn transport_error(e: ureq::Error) -> AppError {
@@ -187,5 +215,24 @@ fn excerpt(message: &str) -> String {
         "no message".to_string()
     } else {
         excerpt
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn id_hint_scans_only_reporting_400s() {
+        let message = "value: ym:ce:events; ym:ce:events; ym:ce:events; ym:ce:events";
+        let calls = catalog::test_counters::reset();
+        assert_eq!(id_hint(404, true, message), None);
+        assert_eq!(id_hint(400, false, message), None);
+        assert_eq!(calls(), (0, 0), "no scan, no search");
+        assert_eq!(
+            id_hint(400, true, message).as_deref(),
+            Some("nearest: ym:ce:allEvents")
+        );
+        assert_eq!(calls(), (1, 1), "one scan, one search for duplicates");
     }
 }

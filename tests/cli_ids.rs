@@ -467,3 +467,131 @@ fn control_characters_in_a_missed_id_are_escaped() {
         r.stderr
     );
 }
+
+#[test]
+fn token_with_comma_or_leading_minus_never_splits() {
+    // A comma in the token must not split a list before masking.
+    let comma = "SYNTHabc0123456789,xyz9876543210TEST";
+    let r = run_with_token(
+        comma,
+        rejected("Bad request"),
+        &[
+            "report",
+            "-m",
+            &format!("ym:ce:{comma}"),
+            "-d",
+            &format!("ym:ce:{comma}"),
+        ],
+    );
+    assert_eq!(r.code, Some(4));
+    assert!(
+        r.stderr.contains("warning: ym:ce:<redacted> is not in"),
+        "{}",
+        r.stderr
+    );
+    assert_no_piece(comma, &(r.stdout + &r.stderr));
+
+    // A leading `-` must not be stripped before masking.
+    let minus = "-SYNTHabc0123456789xyz9876543210TEST";
+    let r = run_with_token(
+        minus,
+        ok_body(&["ym:ce:allEvents"]),
+        &["report", "-m", "ym:ce:allEvents", "--sort", minus],
+    );
+    assert_eq!(r.code, Some(0), "{}", r.stderr);
+    assert_no_piece(minus, &(r.stdout + &r.stderr));
+    assert_eq!(sent(&r.fake, "sort").as_deref(), Some(minus));
+}
+
+#[test]
+fn finished_warning_is_redacted_nearest_included() {
+    // A token that equals a catalog name part must not print through the nearest suggestion.
+    let r = run_with_token(
+        "allEvents",
+        ok_body(&["ym:ce:events"]),
+        &["report", "-m", "ym:ce:events"],
+    );
+    assert_eq!(r.code, Some(0), "{}", r.stderr);
+    assert_eq!(
+        r.stderr,
+        "warning: ym:ce:events is not in the catalog; nearest: ym:ce:<redacted>\n"
+    );
+}
+
+#[test]
+fn quoted_authorization_text_keeps_later_ids_checked() {
+    let filter = "ym:ce:eventLabel=='Authorization: Test' AND ym:ce:eventLabell=='b'";
+    let r = run(
+        ok_body(&["ym:ce:allEvents"]),
+        &["-q", "report", "-m", "ym:ce:allEvents", "-f", filter],
+    );
+    assert_eq!(r.code, Some(0), "{}", r.stderr);
+    assert_eq!(
+        r.stderr,
+        "warning: ym:ce:eventLabell is not in the catalog; nearest: ym:ce:eventLabel\n"
+    );
+    assert_eq!(sent(&r.fake, "filters").as_deref(), Some(filter));
+}
+
+#[test]
+fn id_hint_only_on_reporting_commands() {
+    let message = "Invalid application name 'ym:ce:events'";
+    let r = run(rejected(message), &["report", "-m", "ym:ce:allEvents"]);
+    assert_eq!(r.code, Some(4));
+    assert!(
+        r.stderr.ends_with("hint: nearest: ym:ce:allEvents\n"),
+        "{}",
+        r.stderr
+    );
+    for args in [
+        &["apps"][..],
+        &[
+            "get",
+            "/management/v1/applications",
+            "--param",
+            "name=ym:ce:events",
+        ],
+    ] {
+        let r = run(rejected(message), args);
+        assert_eq!(r.code, Some(4), "{args:?}");
+        assert_eq!(
+            r.stderr,
+            format!("error: api: HTTP 400: {message}\n"),
+            "{args:?}"
+        );
+    }
+}
+
+#[test]
+fn namespace_typo_with_underscore_is_a_miss() {
+    let typo = "ym:ce_2:eventLabel";
+    let body = r#gen::report(6, &[typo], &["ym:ce:allEvents"], 1, false);
+    let r = run(
+        Reply::json(200, &body),
+        &["report", "-m", "ym:ce:allEvents", "-d", typo],
+    );
+    assert!(
+        r.stderr
+            .starts_with(&format!("warning: {typo} is not in the catalog; nearest: ")),
+        "{}",
+        r.stderr
+    );
+
+    let filter = format!("{typo}=='a'");
+    let r = run(
+        ok_body(&["ym:ce:allEvents"]),
+        &["report", "-m", "ym:ce:allEvents", "-f", &filter],
+    );
+    assert!(
+        r.stderr.starts_with(&format!("warning: {typo} is not")),
+        "{}",
+        r.stderr
+    );
+
+    let r = run(
+        rejected(&format!("Incorrectly specified dimension, value: {typo}")),
+        &["-q", "report", "-m", "ym:ce:allEvents", "-d", typo],
+    );
+    assert_eq!(r.code, Some(4));
+    assert!(r.stderr.contains("\nhint: nearest: ym:"), "{}", r.stderr);
+}

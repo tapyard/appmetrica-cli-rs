@@ -288,7 +288,7 @@ fn reporting(
     }
     let mut query = report::query(app, args, page);
     query.extend(extra);
-    let body = client.get_json(path, &query)?;
+    let body = client.get_reporting_json(path, &query)?;
     let mode = Mode::from_flags(global.json, global.raw);
     let Report {
         mut table,
@@ -305,21 +305,29 @@ fn reporting(
 }
 
 /// One warning per distinct id of the request that the catalog does not know. They print even
-/// under `-q`: a wrong id silently yields wrong numbers. Ids are taken from token-redacted copies
-/// of the arguments (a secret pasted into an id is never split, so never half-printed); the
-/// request itself sends the arguments unchanged. Control characters are shown escaped.
+/// under `-q`: a wrong id silently yields wrong numbers. The token is masked on the intact
+/// argument text before lists are split, the sort sign is stripped or the filter is scanned, so
+/// a secret pasted into an id is never cut into printable pieces; the finished line is redacted
+/// again and its control characters escaped. The request itself sends the arguments unchanged.
 fn unknown_id_warnings(args: &QueryArgs, page: Option<&PageArgs>, token: &str) -> Vec<String> {
-    let redact = |s: &str| redact_token(s, token);
-    let mut sources: Vec<String> = args
-        .metrics
-        .iter()
-        .chain(&args.dimensions)
-        .map(|s| redact(s))
-        .collect();
+    // Only the literal token: the `Authorization:` scrubber would eat filter text.
+    let mask = |s: &str| {
+        if token.is_empty() {
+            s.to_string()
+        } else {
+            s.replace(token, "<redacted>")
+        }
+    };
+    // The parsed lists re-joined are the original arguments (split again after masking).
+    let mut sources = cli::split_ids(&[
+        mask(&args.metrics.join(",")),
+        mask(&args.dimensions.join(",")),
+    ]);
     if let Some(sort) = page.and_then(|p| p.sort.as_deref()) {
-        sources.push(redact(sort.strip_prefix('-').unwrap_or(sort)));
+        let sort = mask(sort);
+        sources.push(sort.strip_prefix('-').unwrap_or(&sort).to_string());
     }
-    let filter = args.filters.as_deref().map(redact).unwrap_or_default();
+    let filter = args.filters.as_deref().map(mask).unwrap_or_default();
     let mut seen: Vec<&str> = Vec::new();
     let ids = sources
         .iter()
@@ -336,7 +344,8 @@ fn unknown_id_warnings(args: &QueryArgs, page: Option<&PageArgs>, token: &str) -
                 Some(near) => format!("warning: {id} is not in the catalog; nearest: {near}"),
                 None => format!("warning: {id} is not in the catalog"),
             };
-            line.chars()
+            redact_token(&line, token)
+                .chars()
                 .flat_map(|c| {
                     let escaped: Vec<char> = if c.is_control() {
                         c.escape_default().collect()

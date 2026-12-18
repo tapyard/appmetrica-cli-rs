@@ -165,6 +165,8 @@ pub fn ids_in_text(text: &str) -> Vec<&str> {
 }
 
 fn scan_ids(s: &str, skip_quoted: bool) -> Vec<&str> {
+    #[cfg(test)]
+    test_counters::SCANS.with(|c| c.set(c.get() + 1));
     let b = s.as_bytes();
     let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
     let (mut ids, mut i, mut quoted) = (Vec::new(), 0, false);
@@ -203,7 +205,7 @@ fn scan_ids(s: &str, skip_quoted: bool) -> Vec<&str> {
 fn id_end(b: &[u8], mut j: usize) -> Option<usize> {
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
     let ns_start = j;
-    while j < b.len() && b[j].is_ascii_alphanumeric() {
+    while j < b.len() && word(b[j]) {
         j += 1;
     }
     if j == ns_start || b.get(j) != Some(&b':') {
@@ -244,8 +246,19 @@ fn id_end(b: &[u8], mut j: usize) -> Option<usize> {
 /// `nearest: <id>[, <id>]` for the ids in an API error text that the catalog does not know;
 /// `None` when every id there is known (or there is none).
 pub fn rejected_ids_hint(text: &str) -> Option<String> {
-    let mut near: Vec<&str> = Vec::new();
+    // Distinct ids first (in order of appearance, at most a few): a long error body that
+    // repeats an id must not cost one nearest-id search per repetition.
+    let mut ids: Vec<&str> = Vec::new();
     for id in ids_in_text(text) {
+        if !ids.contains(&id) {
+            ids.push(id);
+            if ids.len() == MAX_HINT_IDS {
+                break;
+            }
+        }
+    }
+    let mut near: Vec<&str> = Vec::new();
+    for id in ids {
         if lookup(id).is_none()
             && let Some(n) = nearest(id)
             && !near.contains(&n)
@@ -254,6 +267,27 @@ pub fn rejected_ids_hint(text: &str) -> Option<String> {
         }
     }
     (!near.is_empty()).then(|| format!("nearest: {}", near.join(", ")))
+}
+
+/// Most distinct ids of one API error that get a nearest-id search.
+const MAX_HINT_IDS: usize = 10;
+
+/// Per-thread counts of id scans and nearest-id searches, for tests of how much work runs.
+#[cfg(test)]
+pub mod test_counters {
+    use std::cell::Cell;
+
+    thread_local! {
+        pub(super) static SCANS: Cell<usize> = const { Cell::new(0) };
+        pub(super) static SEARCHES: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// Zeroes both counters; the returned closure reads `(scans, searches)` since then.
+    pub fn reset() -> impl Fn() -> (usize, usize) {
+        SCANS.with(|c| c.set(0));
+        SEARCHES.with(|c| c.set(0));
+        || (SCANS.with(Cell::get), SEARCHES.with(Cell::get))
+    }
 }
 
 /// Entries in namespace `ns` (all when `None`) whose id, title or description contains `grep`
@@ -283,6 +317,8 @@ pub fn search(ns: Option<&str>, grep: Option<&str>) -> Vec<&'static Entry> {
 /// Any other input is compared as a bare name against all ids and gets an answer only when the
 /// distance is at most a third of its length (a plausible typo), else `None`.
 pub fn nearest(id: &str) -> Option<&'static str> {
+    #[cfg(test)]
+    test_counters::SEARCHES.with(|c| c.set(c.get() + 1));
     let entries = &data().entries;
     let shaped = id
         .strip_prefix("ym:")
@@ -688,5 +724,20 @@ mod tests {
             .filter(|e| e.kind == Kind::Metric)
             .count();
         assert!(metrics >= 150 && data().entries.len() >= 2000);
+    }
+
+    #[test]
+    fn rejected_ids_hint_searches_each_distinct_id_once_up_to_a_cap() {
+        let calls = test_counters::reset();
+        let text = "ym:ce:events ".repeat(50);
+        assert_eq!(
+            rejected_ids_hint(&text).as_deref(),
+            Some("nearest: ym:ce:allEvents")
+        );
+        assert_eq!(calls(), (1, 1));
+        let calls = test_counters::reset();
+        let many: String = (0..30).map(|i| format!("ym:zz:x{i} ")).collect();
+        rejected_ids_hint(&many);
+        assert_eq!(calls().1, MAX_HINT_IDS);
     }
 }
