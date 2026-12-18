@@ -244,7 +244,7 @@ fn report_footer_rows_of_total() {
     );
     assert_eq!(out.lines().count(), 2, "{out}");
     assert!(
-        footer(&out).contains("| rows 0 of 6 — add --offset/--limit |"),
+        footer(&out).starts_with("# rows 0 of 6 — add --offset/--limit |"),
         "{out}"
     );
 
@@ -515,5 +515,99 @@ fn reporting_help_ends_with_examples() {
     assert!(
         help.contains("(sampling and truncation warnings stay)"),
         "{help}"
+    );
+}
+
+/// Exit 7 with empty stdout, in table and `--raw` modes.
+fn assert_unexpected(body: &Value, args: &[&str]) {
+    let home = TempDir::new().unwrap();
+    for extra in [&[][..], &["--raw"]] {
+        let fake = Fake::start(vec![Reply::json(200, body)]);
+        let output = cli(&fake.url(), &home)
+            .args(["--app", "1234567"])
+            .args(args)
+            .args(extra)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(7), "{args:?} {extra:?}");
+        assert!(output.stdout.is_empty());
+        assert!(text(&output.stderr).contains("error: network: unexpected response"));
+    }
+}
+
+#[test]
+fn partial_page_without_total_still_warns() {
+    let mut body = r#gen::report(12, &[EVENTS], &[ALL], 1, false);
+    body.as_object_mut().unwrap().remove("total_rows");
+    let warning = "rows 2–2 of ? — add --offset/--limit";
+    let args = ["report", "-m", ALL, "-d", EVENTS, "--offset", "2", "-q"];
+    let (out, _) = run(&body, &args);
+    assert_eq!(footer(&out), format!("# {warning}"));
+    let (out, _) = run(&body, &[&args[..], &["--json"]].concat());
+    assert_eq!(json_footer(&out), json!([warning]));
+
+    // A full page with no total may be cut too.
+    let (out, _) = run(
+        &body,
+        &["report", "-m", ALL, "-d", EVENTS, "--limit", "1", "-q"],
+    );
+    assert_eq!(footer(&out), "# rows 1–1 of ? — add --offset/--limit");
+
+    let mut drill = r#gen::drilldown(12, &[EVENTS, P1], &[ALL], 0, 1, false);
+    drill.as_object_mut().unwrap().remove("total_rows");
+    let args = [
+        "drill",
+        "-m",
+        ALL,
+        "-d",
+        "ym:ce:eventLabel,ym:ce:paramsLevel1",
+        "--offset",
+        "2",
+        "-q",
+    ];
+    let (out, _) = run(&drill, &args);
+    assert_eq!(footer(&out), format!("# {warning}"));
+    let (out, _) = run(&drill, &[&args[..], &["--json"]].concat());
+    assert_eq!(json_footer(&out), json!([warning]));
+}
+
+#[test]
+fn wrong_metric_shapes_exit_7() {
+    let args = ["report", "-m", ALL, "-d", EVENTS];
+    let body = r#gen::report(13, &[EVENTS], &[ALL], 2, false);
+
+    let mut nested = body.clone();
+    nested["data"][0]["metrics"] = json!([[1, 2]]);
+    assert_unexpected(&nested, &args);
+    let mut text_value = body.clone();
+    text_value["data"][1]["metrics"] = json!(["12"]);
+    assert_unexpected(&text_value, &args);
+    let mut totals = body.clone();
+    totals["totals"] = json!([1, 2]);
+    assert_unexpected(&totals, &args);
+    let mut totals_text = body.clone();
+    totals_text["totals"] = json!("12");
+    assert_unexpected(&totals_text, &args);
+
+    let mut drill = r#gen::drilldown(13, &[EVENTS, P1], &[ALL], 0, 2, false);
+    drill["data"][0]["metrics"] = json!([{"v": 1}]);
+    assert_unexpected(
+        &drill,
+        &[
+            "drill",
+            "-m",
+            ALL,
+            "-d",
+            "ym:ce:eventLabel,ym:ce:paramsLevel1",
+        ],
+    );
+
+    // Empty results stay fine.
+    let empty = r#gen::report(13, &[EVENTS], &[ALL], 0, false);
+    assert_eq!(empty["totals"], json!([]));
+    let (out, _) = run(&empty, &args);
+    assert_eq!(
+        out,
+        "eventLabel\tallEvents\n# rows 0 of 0 | period 2026-12-09..2026-12-15 | accuracy full\n"
     );
 }

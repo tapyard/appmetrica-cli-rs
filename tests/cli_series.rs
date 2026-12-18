@@ -340,3 +340,87 @@ fn series_ragged_arrays_exit_7() {
         }
     }
 }
+
+/// Exit 7 with empty stdout, in table and `--raw` modes.
+fn assert_unexpected(body: &Value, args: &[&str]) {
+    for raw in [false, true] {
+        let mut args = args.to_vec();
+        if raw {
+            args.push("--raw");
+        }
+        let (out, _) = output(body, &args);
+        assert_eq!(
+            out.status.code(),
+            Some(7),
+            "{args:?}: {}",
+            text(&out.stderr)
+        );
+        assert!(out.stdout.is_empty());
+        assert!(text(&out.stderr).contains("error: network: unexpected response"));
+    }
+}
+
+#[test]
+fn series_extreme_or_odd_dates_exit_7() {
+    for date in ["+262142-12-31", "2026-1-9", "2026-12-09 00:00:00"] {
+        let mut body = r#gen::bytime(11, &[], &[ALL], 0, "day", &DAYS, false);
+        body["query"]["date1"] = json!(date);
+        body["query"]["date2"] = json!(date);
+        assert_unexpected(&body, &["-m", ALL]);
+    }
+    // A huge range is not expanded beyond the data's length.
+    let mut body = r#gen::bytime(11, &[], &[ALL], 1, "hour", &["2026-12-09 00:00"], false);
+    body["query"]["date1"] = json!("0001-01-01");
+    body["query"]["date2"] = json!("9999-12-31");
+    assert_unexpected(&body, &["-m", ALL, "--group", "hour"]);
+}
+
+#[test]
+fn series_malformed_interval_pair_exit_7() {
+    let mut body = r#gen::bytime(12, &[], &[ALL], 1, "day", &DAYS[..2], true);
+    body["time_intervals"][0] = json!(["2026-12-09"]);
+    assert_unexpected(&body, &["-m", ALL]);
+}
+
+#[test]
+fn series_malformed_interval_hour_exit_7() {
+    let hours = ["2026-12-09 07:00", "2026-12-09 08:00"];
+    for bad in ["2026-12-09 99:00:00", "2026-12-09 ab:00:00", "2026-12-09"] {
+        let mut body = r#gen::bytime(13, &[], &[ALL], 1, "hour", &hours, true);
+        body["time_intervals"][1] = json!([bad, "2026-12-09 08:59:59"]);
+        assert_unexpected(&body, &["-m", ALL, "--group", "hour"]);
+    }
+}
+
+#[test]
+fn series_wrong_metric_shapes_exit_7() {
+    let mut body = r#gen::bytime(14, &[], &[ALL], 1, "day", &DAYS[..1], false);
+    body["data"][0]["metrics"] = json!([[[1, 2]]]);
+    assert_unexpected(&body, &["-m", ALL]);
+    body["data"][0]["metrics"] = json!([["5"]]);
+    assert_unexpected(&body, &["-m", ALL]);
+
+    // No series at all is a valid result.
+    let empty = r#gen::bytime(14, &[EVENTS], &[ALL], 0, "day", &DAYS, false);
+    let (out, _) = run(&empty, &["-m", ALL, "-d", EVENTS]);
+    assert!(out.starts_with("date\n2026-12-09\n"), "{out}");
+}
+
+#[test]
+fn series_rounded_count() {
+    for metrics in [ALL, "ym:ce:allEvents,ym:ce:users"] {
+        let ids: Vec<&str> = metrics.split(',').collect();
+        let mut body = r#gen::bytime(15, &[EVENTS], &ids, 1, "day", &DAYS, false);
+        body["total_rows"] = json!(5000);
+        body["total_rows_rounded"] = json!(true);
+        let warning = "series 1 of ~5000 — add --top";
+        let (out, _) = run(&body, &["-m", metrics, "-d", EVENTS]);
+        assert!(
+            footer(&out).starts_with(&format!("# {warning} | ")),
+            "{out}"
+        );
+        let (out, _) = run(&body, &["-m", metrics, "-d", EVENTS, "-q", "--json"]);
+        let doc: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(doc["meta"]["footer"], json!([warning]));
+    }
+}

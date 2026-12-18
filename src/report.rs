@@ -123,6 +123,22 @@ fn metric_values(row: &Value, metrics: usize) -> Result<&Vec<Value>, AppError> {
         .ok_or_else(|| unexpected("a row's `metrics` does not match the requested metrics"))
 }
 
+/// A metric value as the API sends it: a number or null.
+fn is_value(v: &Value) -> bool {
+    v.is_number() || v.is_null()
+}
+
+/// The API's count of rows or series as text, `~M` when it rounded the count.
+fn total_of(body: &Value) -> Option<(u64, String)> {
+    let total = body.get("total_rows").and_then(Value::as_u64)?;
+    let tilde = if body["total_rows_rounded"] == Value::Bool(true) {
+        "~"
+    } else {
+        ""
+    };
+    Some((total, format!("{tilde}{total}")))
+}
+
 /// `report` (`dims` = `-d`) and `drill` (`drill_depth` = the level shown) tables.
 pub fn data_to_table(
     body: &Value,
@@ -157,20 +173,26 @@ pub fn data_to_table(
                 dims.iter().map(dim_cell).collect()
             }
         };
-        cells.extend(
-            metric_values(row, q.metrics.len())?
-                .iter()
-                .map(Cell::from_json),
-        );
+        let values = metric_values(row, q.metrics.len())?;
+        if !values.iter().all(is_value) {
+            return Err(unexpected("a metric value is not a number"));
+        }
+        cells.extend(values.iter().map(Cell::from_json));
         rows.push(cells);
     }
-    let totals = body.get("totals").and_then(Value::as_array).map(|t| {
-        let mut cells = vec![Cell::Null; leading];
-        cells.extend(t.iter().map(Cell::from_json));
-        cells
-    });
-    let offset = page.offset.unwrap_or(1);
-    let count = rows_item(rows.len(), offset, body);
+    let totals = match body.get("totals") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(t)) if t.is_empty() => None,
+        Some(Value::Array(t)) if t.len() == q.metrics.len() && t.iter().all(is_value) => {
+            let mut cells = vec![Cell::Null; leading];
+            cells.extend(t.iter().map(Cell::from_json));
+            Some(cells)
+        }
+        Some(_) => {
+            return Err(unexpected("`totals` does not match the requested metrics"));
+        }
+    };
+    let count = rows_item(rows.len(), page, body);
     let (footer, warnings) = footer(body, count);
     Ok(Report {
         table: Table {
@@ -187,7 +209,11 @@ pub fn data_to_table(
 /// (`date`, dims…, `metric`, `value`).
 pub fn bytime_to_table(body: &Value, q: &QueryArgs, group: Group) -> Result<Report, AppError> {
     let data = rows_of(body)?;
-    let labels = axis(body, group)?;
+    let expected = data
+        .first()
+        .and_then(|row| row["metrics"][0].as_array())
+        .map(Vec::len);
+    let labels = axis(body, group, expected)?;
     let mut series = Vec::with_capacity(data.len());
     for row in data {
         let dims = row
@@ -201,7 +227,7 @@ pub fn bytime_to_table(body: &Value, q: &QueryArgs, group: Group) -> Result<Repo
             .iter()
             .map(|m| {
                 m.as_array()
-                    .filter(|v| v.len() == labels.len())
+                    .filter(|v| v.len() == labels.len() && v.iter().all(is_value))
                     .ok_or_else(|| unexpected("series values do not match the time axis"))
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -247,11 +273,11 @@ pub fn bytime_to_table(body: &Value, q: &QueryArgs, group: Group) -> Result<Repo
     };
 
     let shown = series.len();
-    let count = match body.get("total_rows").and_then(Value::as_u64) {
-        Some(total) if (shown as u64) < total => {
-            (format!("series {shown} of {total} — add --top"), true)
+    let count = match total_of(body) {
+        Some((total, text)) if (shown as u64) < total => {
+            (format!("series {shown} of {text} — add --top"), true)
         }
-        Some(total) => (format!("series {shown} of {total}"), false),
+        Some((_, text)) => (format!("series {shown} of {text}"), false),
         None => (format!("series {shown}"), false),
     };
     let (footer, warnings) = footer(body, count);
@@ -266,9 +292,13 @@ pub fn bytime_to_table(body: &Value, q: &QueryArgs, group: Group) -> Result<Repo
     })
 }
 
+/// Most labels a computed axis may have when there is no data to compare it with.
+const MAX_AXIS: usize = 100_000;
+
 /// Interval labels: from `time_intervals` (start of each) when present, else computed from
-/// `query.date1..date2` and `group`. Hours read `YYYY-MM-DD HH:00`.
-fn axis(body: &Value, group: Group) -> Result<Vec<String>, AppError> {
+/// `query.date1..date2` and `group`. Hours read `YYYY-MM-DD HH:00`. A computed axis longer than
+/// `expected` (the data's interval count, if any) is an error, found before it is fully built.
+fn axis(body: &Value, group: Group, expected: Option<usize>) -> Result<Vec<String>, AppError> {
     if let Some(intervals) = body.get("time_intervals") {
         let intervals = intervals
             .as_array()
@@ -277,86 +307,109 @@ fn axis(body: &Value, group: Group) -> Result<Vec<String>, AppError> {
             .iter()
             .map(|iv| {
                 let start = match iv {
-                    Value::Array(pair) => pair.first().and_then(Value::as_str),
+                    Value::Array(pair) if pair.len() == 2 && pair.iter().all(Value::is_string) => {
+                        pair[0].as_str()
+                    }
                     other => other.as_str(),
                 };
                 start
                     .and_then(|s| label(s, group))
-                    .ok_or_else(|| unexpected("a `time_intervals` item has no start date"))
+                    .ok_or_else(|| unexpected("a `time_intervals` item is malformed"))
             })
             .collect();
     }
     let date = |key: &str| {
         body["query"][key]
             .as_str()
-            .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
+            .and_then(canonical_date)
             .ok_or_else(|| unexpected(&format!("no `query.{key}` date and no `time_intervals`")))
     };
     let (from, to) = (date("date1")?, date("date2")?);
+    let cap = expected.unwrap_or(MAX_AXIS);
     let mut labels = Vec::new();
     let mut day = from;
     while day <= to {
         let next = match group {
             Group::Hour => {
                 labels.extend((0..24).map(|h| format!("{day} {h:02}:00")));
-                day + Days::new(1)
+                day.checked_add_days(Days::new(1))
             }
             Group::Day => {
                 labels.push(day.to_string());
-                day + Days::new(1)
+                day.checked_add_days(Days::new(1))
             }
             // Weeks start on Monday; the first interval starts at date1.
             Group::Week => {
                 labels.push(day.to_string());
-                day + Days::new(7 - u64::from(day.weekday().num_days_from_monday()))
+                let days = 7 - u64::from(day.weekday().num_days_from_monday());
+                day.checked_add_days(Days::new(days))
             }
             Group::Month => {
                 labels.push(day.to_string());
-                day.with_day(1).unwrap_or(day) + Months::new(1)
+                day.with_day(1)
+                    .and_then(|first| first.checked_add_months(Months::new(1)))
             }
         };
-        day = next;
+        if labels.len() > cap {
+            return Err(unexpected("the time axis does not match the series values"));
+        }
+        match next {
+            Some(next) => day = next,
+            None => break,
+        }
     }
     Ok(labels)
 }
 
+/// A `YYYY-MM-DD` date written exactly that way.
+fn canonical_date(s: &str) -> Option<NaiveDate> {
+    let date = NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()?;
+    (s.len() == 10 && date.format("%Y-%m-%d").to_string() == s).then_some(date)
+}
+
+/// An interval start as a label: its date, plus the hour (00–23) for `group=hour`.
 fn label(start: &str, group: Group) -> Option<String> {
     let date = start.get(..10)?;
-    NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
-    Some(match (group, start.get(11..13)) {
-        (Group::Hour, Some(hour)) if hour.bytes().all(|b| b.is_ascii_digit()) => {
-            format!("{date} {hour}:00")
-        }
-        (Group::Hour, _) => format!("{date} 00:00"),
-        _ => date.to_string(),
-    })
+    canonical_date(date)?;
+    if group != Group::Hour {
+        return Some(date.to_string());
+    }
+    let sep = start.get(10..11)?;
+    let hour = start.get(11..13)?;
+    let valid = (sep == " " || sep == "T")
+        && hour.bytes().all(|b| b.is_ascii_digit())
+        && hour.parse::<u8>().is_ok_and(|h| h < 24);
+    valid.then(|| format!("{date} {hour}:00"))
 }
 
 /// `rows …`: `rows N of M`; with ` — add --offset/--limit` and the shown range when rows are
-/// missing (`~M` when the API rounded the total). The bool marks a warning that survives `-q`.
-fn rows_item(shown: usize, offset: u32, body: &Value) -> (String, bool) {
-    let Some(total) = body.get("total_rows").and_then(Value::as_u64) else {
-        return (format!("rows {shown}"), false);
-    };
-    let tilde = if body["total_rows_rounded"] == Value::Bool(true) {
-        "~"
-    } else {
-        ""
-    };
-    let shown = shown as u64;
-    if offset == 1 && shown >= total {
-        return (format!("rows {shown} of {tilde}{total}"), false);
+/// missing (`~M` when the API rounded the total, `?` when it sent none but the page is partial:
+/// an offset above 1 or a full page). The bool marks a warning that survives `-q`.
+fn rows_item(shown: usize, page: &PageArgs, body: &Value) -> (String, bool) {
+    let offset = page.offset.unwrap_or(1);
+    let total = total_of(body);
+    let complete = offset == 1
+        && match &total {
+            Some((total, _)) => shown as u64 >= *total,
+            None => (shown as u64) < u64::from(page.limit),
+        };
+    match (complete, total) {
+        (true, Some((_, text))) => (format!("rows {shown} of {text}"), false),
+        (true, None) => (format!("rows {shown}"), false),
+        (false, total) => {
+            let text = total.map_or_else(|| "?".to_string(), |(_, text)| text);
+            let range = if shown == 0 {
+                "0".to_string()
+            } else {
+                let first = u64::from(offset);
+                format!("{first}–{}", first + shown as u64 - 1)
+            };
+            (
+                format!("rows {range} of {text} — add --offset/--limit"),
+                true,
+            )
+        }
     }
-    let range = if shown == 0 {
-        "0".to_string()
-    } else {
-        let first = u64::from(offset);
-        format!("{first}–{}", first + shown - 1)
-    };
-    (
-        format!("rows {range} of {tilde}{total} — add --offset/--limit"),
-        true,
-    )
 }
 
 /// Footer items after `totals`: the count item, period, accuracy, data lag. Returns all items
@@ -413,7 +466,7 @@ mod tests {
     }
 
     fn labels(d1: &str, d2: &str, group: Group) -> Vec<String> {
-        axis(&json!({"query":{"date1":d1,"date2":d2}}), group).unwrap()
+        axis(&json!({"query":{"date1":d1,"date2":d2}}), group, None).unwrap()
     }
 
     #[test]
@@ -446,15 +499,65 @@ mod tests {
         let body = json!({"time_intervals":[["2026-12-10 07:00:00","2026-12-10 07:59:59"],
             "2026-12-10 08:00:00"]});
         assert_eq!(
-            axis(&body, Group::Hour).unwrap(),
+            axis(&body, Group::Hour, None).unwrap(),
             ["2026-12-10 07:00", "2026-12-10 08:00"]
         );
         assert_eq!(
-            axis(&body, Group::Day).unwrap(),
+            axis(&body, Group::Day, None).unwrap(),
             ["2026-12-10", "2026-12-10"]
         );
-        assert!(axis(&json!({"time_intervals":[[null]]}), Group::Day).is_err());
-        assert!(axis(&json!({"query":{"date1":"7daysAgo"}}), Group::Day).is_err());
+        let bad = |intervals: Value, group: Group| {
+            axis(&json!({ "time_intervals": intervals }), group, None).is_err()
+        };
+        assert!(bad(json!([[null]]), Group::Day));
+        // A pair needs both ends.
+        assert!(bad(json!([["2026-12-09 07:00:00"]]), Group::Day));
+        assert!(bad(json!([["2026-12-09", "2026-12-09", "x"]]), Group::Day));
+        // Hourly labels need a real hour.
+        for start in [
+            "2026-12-09 99:00:00",
+            "2026-12-09 24:00:00",
+            "2026-12-09",
+            "2026-12-09 x7:00:00",
+        ] {
+            assert!(bad(json!([[start, start]]), Group::Hour), "{start}");
+        }
+        assert!(bad(json!(["2026-13-01"]), Group::Day));
+        assert!(!bad(json!(["2026-12-09T23:00:00"]), Group::Hour));
+    }
+
+    #[test]
+    fn computed_axis_rejects_bad_dates_and_bounds_length() {
+        let axis_of = |d1: &str, d2: &str, group: Group, expected: Option<usize>| {
+            axis(&json!({"query":{"date1":d1,"date2":d2}}), group, expected)
+        };
+        for date in [
+            "+262142-12-31",
+            "2026-1-9",
+            "7daysAgo",
+            "2026-12-09 00:00:00",
+            "2026-02-30",
+        ] {
+            assert!(axis_of(date, date, Group::Day, None).is_err(), "{date}");
+        }
+        assert_eq!(
+            axis_of("9999-12-31", "9999-12-31", Group::Month, None).unwrap(),
+            ["9999-12-31"]
+        );
+        assert_eq!(
+            axis_of("9999-12-31", "9999-12-31", Group::Hour, None)
+                .unwrap()
+                .len(),
+            24
+        );
+        assert!(axis_of("0001-01-01", "9999-12-31", Group::Day, Some(3)).is_err());
+        assert!(axis_of("0001-01-01", "9999-12-31", Group::Hour, None).is_err());
+        assert_eq!(
+            axis_of("2026-12-09", "2026-12-11", Group::Day, Some(3))
+                .unwrap()
+                .len(),
+            3
+        );
     }
 
     #[test]
@@ -501,16 +604,36 @@ mod tests {
             ),
             (0, 1, body(0, false), "rows 0 of 0", false),
             (2, 1, json!({}), "rows 2", false),
+            (
+                1,
+                2,
+                json!({}),
+                "rows 2–2 of ? — add --offset/--limit",
+                true,
+            ),
+            (0, 5, json!({}), "rows 0 of ? — add --offset/--limit", true),
+            (
+                100,
+                1,
+                json!({}),
+                "rows 1–100 of ? — add --offset/--limit",
+                true,
+            ),
         ];
+        let page = |offset: u32| PageArgs {
+            sort: None,
+            limit: 100,
+            offset: Some(offset),
+        };
         for (shown, offset, body, text, warn) in cases {
             assert_eq!(
-                rows_item(shown, offset, &body),
+                rows_item(shown, &page(offset), &body),
                 (text.to_string(), warn),
                 "{text}"
             );
         }
         assert_eq!(
-            rows_item(1, u32::MAX, &body(1, false)).0,
+            rows_item(1, &page(u32::MAX), &body(1, false)).0,
             format!("rows {0}–{0} of 1 — add --offset/--limit", u32::MAX)
         );
     }
