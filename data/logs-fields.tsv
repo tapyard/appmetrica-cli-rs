@@ -1,0 +1,502 @@
+table	field	type	description	in_default
+ad_revenue_events	ad_revenue_datetime	string	Date and time of the event in yyyy-mm-dd hh:mm:ss format.	1
+ad_revenue_events	ad_revenue_timestamp	integer	Time of the event in UNIX timestamp format.	0
+ad_revenue_events	ad_revenue_receive_datetime	string	Date and time the event was received on the server side. May differ from ad_revenue_datetime due to network delays or if the user's device was not connected at the time of the event.	0
+ad_revenue_events	ad_revenue_receive_timestamp	integer	Time when the event was received on the server side, in UNIX timestamp format. May differ from ad_revenue_timestamp due to network delays or if the user's device was not connected at the time of the event.	0
+ad_revenue_events	ad_revenue	string	Ad Revenue amount.	1
+ad_revenue_events	ad_revenue_currency	string	Ad Revenue currency.	1
+ad_revenue_events	ad_revenue_type	string	Ad Revenue type. Possible values: native banner rewarded interstitial mrec other	1
+ad_revenue_events	ad_revenue_data_source	string	Flag indicating that Ad Revenue was automatically collected. Possible values: autocollected manual	0
+ad_revenue_events	ad_revenue_network	string	Advertising Network.	1
+ad_revenue_events	ad_revenue_placement_id	string	Ad placement ID.	0
+ad_revenue_events	ad_revenue_placement_name	string	Ad placement name.	1
+ad_revenue_events	ad_revenue_unit_id	string	Ad unit ID.	1
+ad_revenue_events	ad_revenue_unit_name	string	Ad unit name.	0
+ad_revenue_events	ad_revenue_precision	string	Accuracy of the Ad Revenue amount (as passed to the SDK). For example, "publisher_defined" or "estimated".	0
+ad_revenue_events	ad_revenue_payload	string	Additional data serialized into JSON.	0
+ad_revenue_events	session_id	integer	Session ID. The set of values installation_id, session_id and the platform device ID (google_aid / ios_ifa) allows you to uniquely identify a user's session.	1
+ad_revenue_events	installation_id	string	Installation ID.	0
+ad_revenue_events	android_id	string	Android device ID.	0
+ad_revenue_events	appmetrica_device_id	integer	A unique device identifier detected by the AppMetrica service. In Android from AppSetId, in iOS from IFV.	1
+ad_revenue_events	appmetrica_sdk_version	integer	Version of the AppMetrica SDK.	0
+ad_revenue_events	city	string	The name of the city in English.	0
+ad_revenue_events	connection_type	string	Type of connection. Possible values: wifi | cell | unknown.	0
+ad_revenue_events	country_iso_code	string	ISO country code.	1
+ad_revenue_events	device_ipv6	string	The IP address at the time of the event in IPv6 format. For example, 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147.	0
+ad_revenue_events	device_locale	string	The language on the device.	0
+ad_revenue_events	device_manufacturer	string	The device manufacturer detected by the AppMetrica service (for example, Apple or Samsung).	0
+ad_revenue_events	device_model	string	The device model detected by the AppMetrica service (for example, Galaxy S6).	0
+ad_revenue_events	device_type		The device type detected by the AppMetrica service. Possible values: phone | tablet | unknown.	0
+ad_revenue_events	google_aid	string	The device's Google AID in the format received from the device.	0
+ad_revenue_events	ios_ifa	string	The device's IFA in the format received from the device.	0
+ad_revenue_events	ios_ifv	string	IFV for the app in the format received from the device.	0
+ad_revenue_events	mcc	integer	Mobile country code.	0
+ad_revenue_events	mnc	integer	Mobile network code.	0
+ad_revenue_events	operator_name	string	Name of the mobile operator.	0
+ad_revenue_events	original_device_model	string	Factory model of the device (for example, the following values are possible for Galaxy S8: SM-G9550, SM-G9558, and so on).	0
+ad_revenue_events	os_name		Operating system on the user's device: ios | android | windows.	1
+ad_revenue_events	os_version	string	The version of the operating system on the user's device.	1
+ad_revenue_events	profile_id	string	User profile ID.	1
+ad_revenue_events	windows_aid	string	The device's Windows AID in the format received from the device.	0
+ad_revenue_events	app_build_number	integer	App build number.	1
+ad_revenue_events	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
+ad_revenue_events	app_version_name	string	The app version in the format specified by the developer.	1
+clicks	application_id	integer	Unique numeric identifier for the application in AppMetrica.	0
+clicks	click_datetime	string	Date and time of the click/impression in yyyy-mm-dd hh:mm:ss format.	1
+clicks	click_id	string	ID of the click/impression or '' (an empty string if the ID is not available).	1
+clicks	click_ipv6	string	IP address at the time of the click/impression in IPv6 format. For example: 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147.	0
+clicks	click_timestamp	integer	Time of the click/impression in Unix time format, in seconds.	0
+clicks	click_url_parameters	string	Parameters as they are shown in the URL. Special characters must be escaped (for example, ?param1=1&param2=2... will look like ?param1%3D1%26param2%3D2... in the request).	0
+clicks	click_user_agent	string	User-agent of the click/impression.	0
+clicks	publisher_id	integer	ID of the AppMetrica publisher.	0
+clicks	publisher_name	string	Name of the AppMetrica partner.	1
+clicks	tracker_name	string	Name of the tracker being added to the AppMetrica interface.	1
+clicks	tracking_id	integer	ID of the AppMetrica tracker.	1
+clicks	touch_type	string	Type: click or impression. Possible values: click | impression | unknown.	0
+clicks	is_bot	boolean	Indicates a non-browser click.	0
+clicks	city	string	The name of the city where the click was made (in English).	0
+clicks	country_iso_code	string	ISO country code.	1
+clicks	device_manufacturer	string	The device manufacturer detected by the AppMetrica service (for example, Apple or Samsung).	0
+clicks	device_model	string	The device model detected by the AppMetrica service (for example, Galaxy S6).	0
+clicks	device_type	string	The device type detected by the AppMetrica service. Possible values: phone | tablet | unknown.	0
+clicks	google_aid	string	The device's Google AID in the format received from the device.	0
+clicks	oaid	string	The device's Huawei OAID in the format received from the device.	0
+clicks	ios_ifa	string	The device's IFA in the format received from the device.	0
+clicks	ios_ifv	string	IFV for the app in the format received from the device.	0
+clicks	os_name	string	Operating system on the user's device: ios | android | windows.	1
+clicks	os_version	string	The version of the operating system on the user's device.	0
+clicks	windows_aid	string	The device's Windows AID in the format received from the device.	0
+crashes	crash	string	Stack trace.	1
+crashes	crash_datetime	string	Date and time of the app crash in yyyy-mm-dd hh:mm:ss format.	1
+crashes	crash_group_id	integer	ID of a group of similar crashes.	1
+crashes	crash_id	integer	Crash ID.	1
+crashes	crash_name	string	Crash name.	1
+crashes	crash_receive_datetime	string	Date and time the crash message was received on the server side in yyyy-mm-dd hh:mm:ss format. It may differ from crash_datetime due to network delays or problems with the user's internet connection	0
+crashes	crash_receive_timestamp	integer	Time when the crash message was received on the server side in Unix time format. It may differ from crash_timestamp due to network delays or problems with the user's internet connection.	0
+crashes	crash_timestamp	integer	Time of the app crash in Unix time format.	0
+crashes	android_id		Android device ID.	0
+crashes	appmetrica_device_id	integer	A unique device identifier detected by the AppMetrica service. In Android from AppSetId, in iOS from IFV.	1
+crashes	appmetrica_sdk_version		Version of the AppMetrica SDK.	0
+crashes	city	string	The name of the city in English.	0
+crashes	connection_type	string	Type of connection. Possible values: wifi | cell | unknown.	0
+crashes	country_iso_code	string	ISO country code.	1
+crashes	device_ipv6	string	The IP address at the time of the event in IPv6 format. For example, 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147.	0
+crashes	device_locale	string	The language on the device.	0
+crashes	device_manufacturer	string	The device manufacturer detected by the AppMetrica service (for example, Apple or Samsung).	1
+crashes	device_model	string	The device model detected by the AppMetrica service (for example, Galaxy S6).	1
+crashes	device_type	string	The device type detected by the AppMetrica service. Possible values: phone | tablet | unknown.	0
+crashes	google_aid	string	The device's Google AID in the format received from the device.	0
+crashes	ios_ifa	string	The device's IFA in the format received from the device.	0
+crashes	ios_ifv	string	IFV for the app in the format received from the device.	0
+crashes	mcc	integer	Mobile country code.	0
+crashes	mnc	integer	Mobile network code.	0
+crashes	operator_name	string	Name of the mobile operator.	0
+crashes	os_name	string	Operating system on the user's device: ios | android | windows.	1
+crashes	os_version	string	The version of the operating system on the user's device.	1
+crashes	profile_id	string	User profile ID.	1
+crashes	windows_aid	string	The device's Windows AID in the format received from the device.	0
+crashes	app_build_number		App build number.	1
+crashes	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
+crashes	app_version_name	string	The app version in the format specified by the developer.	1
+crashes	application_id	integer	Unique numeric identifier for the application in AppMetrica.	0
+deeplinks	deeplink_url_host	string	Deeplink domain name. For example, for a link formatted as [scheme]:[//host][/path][?parameters], it returns host.	1
+deeplinks	deeplink_url_parameters	string	Parameters that are passed to the deeplink. For more information about passing parameters, see Parameters of the tracking URL.	1
+deeplinks	deeplink_url_path	string	URL path of the deeplink. For example, for a link formatted as [scheme]:[//host][/path][?parameters], it returns path.	1
+deeplinks	deeplink_url_scheme	string	URL scheme of the deeplink. For example, for a link formatted as [scheme]:[//host][/path][?parameters], it returns scheme.	1
+deeplinks	event_datetime	string	Date and time of the event in yyyy-mm-dd hh:mm:ss format.	1
+deeplinks	event_receive_datetime	string	Date and time the event was received on the server side. May differ from event_datetime due to network delays or if the user's device was not connected at the time of the event.	0
+deeplinks	event_receive_timestamp	integer	Time when the event was received on the server side in Unix time format. May differ from event_timestamp due to network delays or if the user's device was not connected at the time of the event.	0
+deeplinks	event_timestamp	integer	Time of the event in Unix time format. With the Post API, you can upload events only if the difference between the event date (event_timestamp) and the upload date is no more than 14 days. The API expects a value in seconds.	0
+deeplinks	is_reengagement	boolean	Indicates that the tracker was created for a remarketing campaign.	1
+deeplinks	profile_id	string	User profile ID.	1
+deeplinks	publisher_id	integer	ID of the AppMetrica publisher.	0
+deeplinks	publisher_name	string	Name of the AppMetrica partner.	1
+deeplinks	session_id	integer	Session ID. The set of values installation_id, session_id and the platform device ID (google_aid / ios_ifa) allows you to uniquely identify a user's session.	1
+deeplinks	tracker_name	string	Name of the tracker being added to the AppMetrica interface.	1
+deeplinks	tracking_id	integer	ID of the AppMetrica tracker.	0
+deeplinks	android_id	string	Android device ID.	0
+deeplinks	appmetrica_device_id	integer	A unique device identifier detected by the AppMetrica service. In Android from AppSetId, in iOS from IFV.	1
+deeplinks	appmetrica_sdk_version	integer	Version of the AppMetrica SDK.	0
+deeplinks	city	string	The name of the city in English.	0
+deeplinks	connection_type	string	Type of connection. Possible values: wifi | cell | unknown.	0
+deeplinks	country_iso_code	string	ISO country code.	0
+deeplinks	device_ipv6	string	The IP address at the time of the event in IPv6 format. For example, 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147.	0
+deeplinks	device_locale	string	The language on the device.	0
+deeplinks	device_manufacturer	string	The device manufacturer detected by the AppMetrica service (for example, Apple or Samsung).	0
+deeplinks	device_model	string	The device model detected by the AppMetrica service (for example, Galaxy S6).	0
+deeplinks	google_aid	string	The device's Google AID in the format received from the device.	0
+deeplinks	ios_ifa	string	The device's IFA in the format received from the device.	0
+deeplinks	ios_ifv	string	IFV for the app in the format received from the device.	0
+deeplinks	mcc	integer	Mobile country code.	0
+deeplinks	mnc	integer	Mobile network code.	0
+deeplinks	original_device_model	string	Factory model of the device (for example, the following values are possible for Galaxy S8: SM-G9550, SM-G9558, and so on).	0
+deeplinks	os_name		Operating system on the user's device: ios | android | windows.	1
+deeplinks	os_version	string	The version of the operating system on the user's device.	0
+deeplinks	windows_aid	string	The device's Windows AID in the format received from the device.	0
+deeplinks	app_build_number	integer	App build number.	0
+deeplinks	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
+deeplinks	app_version_name	string	The app version in the format specified by the developer.	1
+ecommerce_events	ecom_type	string	Purchase event type. Possible values: show_screen show_product_card show_product_details add_cart_item remove_cart_item begin_checkout purchase	1
+ecommerce_events	ecom_screen_name	string	Screen name.	0
+ecommerce_events	ecom_screen_search_query	string	Search query.	0
+ecommerce_events	ecom_screen_payload	string	Screen parameters as passed to the SDK. The format is a JSON object with string key-value pairs, for example: { "configuration": "landscape", "fullscreen": "true" }	0
+ecommerce_events	ecom_screen_category_path_1	string	Screen category. Level 1.	0
+ecommerce_events	ecom_screen_category_path_2	string	Screen category. Level 2.	0
+ecommerce_events	ecom_screen_category_path_3	string	Screen category. Level 3.	0
+ecommerce_events	ecom_screen_category_path_4	string	Screen category. Level 4.	0
+ecommerce_events	ecom_screen_category_path_5	string	Screen category. Level 5.	0
+ecommerce_events	ecom_screen_category_path_6	string	Screen category. Level 6.	0
+ecommerce_events	ecom_screen_category_path_7	string	Screen category. Level 7.	0
+ecommerce_events	ecom_screen_category_path_8	string	Screen category. Level 8.	0
+ecommerce_events	ecom_screen_category_path_9	string	Screen category. Level 9.	0
+ecommerce_events	ecom_screen_category_path_10	string	Screen category. Level 10.	0
+ecommerce_events	ecom_product_name	string	Product name.	0
+ecommerce_events	ecom_product_sku	integer	Product ID.	0
+ecommerce_events	ecom_product_promocodes	string	Product promo codes. The format is a JSON array of strings, for example: ["BT79IYX", "UT5412EP"]	0
+ecommerce_events	ecom_product_payload	string	Product parameters as passed to the SDK. The format is a JSON object with string key-value pairs, for example: { "configuration": "landscape", "fullscreen": "true" }	0
+ecommerce_events	ecom_product_category_path_1	string	Product category. Level 1.	0
+ecommerce_events	ecom_product_category_path_2	string	Product category. Level 2.	0
+ecommerce_events	ecom_product_category_path_3	string	Product category. Level 3.	0
+ecommerce_events	ecom_product_category_path_4	string	Product category. Level 4.	0
+ecommerce_events	ecom_product_category_path_5	string	Product category. Level 5.	0
+ecommerce_events	ecom_product_category_path_6	string	Product category. Level 6.	0
+ecommerce_events	ecom_product_category_path_7	string	Product category. Level 7.	0
+ecommerce_events	ecom_product_category_path_8	string	Product category. Level 8.	0
+ecommerce_events	ecom_product_category_path_9	string	Product category. Level 9.	0
+ecommerce_events	ecom_product_category_path_10	string	Product category. Level 10.	0
+ecommerce_events	ecom_product_actual_price_fiat_unit_type	string	Currency of the actual product price.	0
+ecommerce_events	ecom_product_actual_price_fiat_value	string	Actual product price.	0
+ecommerce_events	ecom_product_actual_price_internal_components	string	Components of the actual product price. The format is an array of JSON objects with one key-value pair each, for example: [ { "wood": 25.01 }, { "iron": 10 } ]	0
+ecommerce_events	ecom_product_original_price_fiat_unit_type	string	Currency of the base product price.	0
+ecommerce_events	ecom_product_original_price_fiat_value	string	Base product price.	0
+ecommerce_events	ecom_product_original_price_internal_components	string	Components of the base product price. The format is an array of JSON objects with one key-value pair each, for example: [ { "wood": 25.01 }, { "iron": 10 } ]	0
+ecommerce_events	ecom_cart_item_price_fiat_unit_type	string	Price currency for the item in the cart.	0
+ecommerce_events	ecom_cart_item_price_fiat_value	string	Price of the item in the cart.	0
+ecommerce_events	ecom_cart_item_quantity	integer	Number of items in the cart.	0
+ecommerce_events	ecom_cart_item_internal_components	string	Price components for the item in the cart. The format is an array of JSON objects with one key-value pair each, for example: [ { "wood": 25.01 }, { "iron": 10 } ]	0
+ecommerce_events	ecom_referrer_type	string	Traffic source type.	0
+ecommerce_events	ecom_referrer_id	integer	Traffic source ID.	0
+ecommerce_events	ecom_order_id	integer	Purchase ID.	0
+ecommerce_events	ecom_order_payload	string	Purchase parameters as passed to the SDK. The format is a JSON object with string key-value pairs, for example: { "configuration": "landscape", "fullscreen": "true" }	0
+ecommerce_events	event_datetime	string	Date and time of the event in yyyy-mm-dd hh:mm:ss format.	1
+ecommerce_events	event_json	string		1
+ecommerce_events	event_name	string	Name of the event (as passed to the SDK).	1
+ecommerce_events	event_receive_datetime	string	Date and time the event was received on the server side. May differ from event_datetime due to network delays or if the user's device was not connected at the time of the event.	0
+ecommerce_events	event_receive_timestamp	integer	Time when the event was received on the server side in Unix time format. May differ from event_timestamp due to network delays or if the user's device was not connected at the time of the event.	0
+ecommerce_events	event_timestamp	integer	Time of the event in Unix time format. With the Post API, you can upload events only if the difference between the event date (event_timestamp) and the upload date is no more than 14 days. The API expects a value in seconds.	0
+ecommerce_events	session_id	integer	Session ID. The set of values installation_id, session_id and the platform device ID (google_aid / ios_ifa) allows you to uniquely identify a user's session.	1
+ecommerce_events	installation_id	string	Installation ID.	0
+ecommerce_events	android_id		Android device ID.	0
+ecommerce_events	appmetrica_device_id	integer	A unique device identifier detected by the AppMetrica service. In Android from AppSetId, in iOS from IFV.	1
+ecommerce_events	appmetrica_sdk_version		Version of the AppMetrica SDK.	0
+ecommerce_events	city	string	The name of the city in English.	0
+ecommerce_events	connection_type	string	Type of connection. Possible values: wifi | cell | unknown.	0
+ecommerce_events	country_iso_code	string	ISO country code.	1
+ecommerce_events	device_ipv6	string	The IP address at the time of the event in IPv6 format. For example, 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147.	0
+ecommerce_events	device_locale	string	The language on the device.	0
+ecommerce_events	device_manufacturer	string	The device manufacturer detected by the AppMetrica service (for example, Apple or Samsung).	0
+ecommerce_events	device_model	string	The device model detected by the AppMetrica service (for example, Galaxy S6).	0
+ecommerce_events	device_type	string	The device type detected by the AppMetrica service. Possible values: phone | tablet | unknown.	0
+ecommerce_events	google_aid	string	The device's Google AID in the format received from the device.	0
+ecommerce_events	ios_ifa	string	The device's IFA in the format received from the device.	0
+ecommerce_events	ios_ifv	string	IFV for the app in the format received from the device.	0
+ecommerce_events	mcc	integer	Mobile country code.	0
+ecommerce_events	mnc	integer	Mobile network code.	0
+ecommerce_events	operator_name	string	Name of the mobile operator.	0
+ecommerce_events	original_device_model	string	Factory model of the device (for example, the following values are possible for Galaxy S8: SM-G9550, SM-G9558, and so on).	0
+ecommerce_events	os_name	string	Operating system on the user's device: ios | android | windows.	1
+ecommerce_events	os_version	string	The version of the operating system on the user's device.	0
+ecommerce_events	profile_id	string	User profile ID.	1
+ecommerce_events	windows_aid	string	The device's Windows AID in the format received from the device.	0
+ecommerce_events	app_build_number	integer	App build number.	0
+ecommerce_events	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
+ecommerce_events	app_version_name	string	The app version in the format specified by the developer.	1
+ecommerce_events	application_id	integer		0
+errors	error	string	Error text.	1
+errors	error_datetime	string	Date and time of the error in yyyy-mm-dd hh:mm:ss format.	1
+errors	error_id	string	Error ID.	1
+errors	error_name	string	Error name.	1
+errors	error_receive_datetime	string	Time when the error message was received on the server side in yyyy-mm-dd hh:mm:ss format. It may differ from error_datetime due to network delays or problems with the user's internet connection.	0
+errors	error_receive_timestamp	integer	Time when the error message was received on the server side in Unix time format. It may differ from error_timestamp due to network delays or problems with the user's internet connection.	0
+errors	error_timestamp	integer	Time of the error in Unix time format.	0
+errors	android_id		Android device ID.	0
+errors	appmetrica_device_id	integer	A unique device identifier detected by the AppMetrica service. In Android from AppSetId, in iOS from IFV.	1
+errors	appmetrica_sdk_version		Version of the AppMetrica SDK.	0
+errors	city	string	The name of the city in English.	0
+errors	connection_type	string	Type of connection. Possible values: wifi | cell | unknown.	0
+errors	country_iso_code	string	ISO country code.	1
+errors	device_ipv6	string	The IP address at the time of the event in IPv6 format. For example, 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147.	0
+errors	device_locale	string	The language on the device.	0
+errors	device_manufacturer	string	The device manufacturer detected by the AppMetrica service (for example, Apple or Samsung).	0
+errors	device_model	string	The device model detected by the AppMetrica service (for example, Galaxy S6).	1
+errors	device_type	string	The device type detected by the AppMetrica service. Possible values: phone | tablet | unknown.	0
+errors	google_aid	string	The device's Google AID in the format received from the device.	0
+errors	ios_ifa	string	The device's IFA in the format received from the device.	0
+errors	ios_ifv	string	IFV for the app in the format received from the device.	0
+errors	mcc	integer	Mobile country code.	0
+errors	mnc	integer	Mobile network code.	0
+errors	operator_name	string	Name of the mobile operator.	0
+errors	os_name	string	Operating system on the user's device: ios | android | windows.	1
+errors	os_version	string	The version of the operating system on the user's device.	1
+errors	profile_id	string	User profile ID.	1
+errors	windows_aid	string	The device's Windows AID in the format received from the device.	0
+errors	app_build_number		App build number.	1
+errors	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
+errors	app_version_name	string	The app version in the format specified by the developer.	1
+errors	application_id	integer	Unique numeric identifier for the application in AppMetrica.	0
+events	event_datetime	string	Date and time of the event in yyyy-mm-dd hh:mm:ss format.	1
+events	event_json	string	Event attributes serialized into JSON.	1
+events	event_name	string	Name of the event (as passed to the SDK).	1
+events	event_receive_datetime	string	Date and time the event was received on the server side. May differ from event_datetime due to network delays or if the user's device was not connected at the time of the event.	1
+events	event_receive_timestamp	integer	Time when the event was received on the server side in Unix time format. May differ from event_timestamp due to network delays or if the user's device was not connected at the time of the event.	0
+events	event_timestamp	integer	Time of the event in Unix time format. With the Post API, you can upload events only if the difference between the event date (event_timestamp) and the upload date is no more than 14 days. The API expects a value in seconds.	0
+events	session_id	integer	Session ID. The set of values installation_id, session_id and the platform device ID (google_aid / ios_ifa) allows you to uniquely identify a user's session.	1
+events	installation_id	string	Installation ID.	0
+events	appmetrica_device_id	integer	A unique device identifier detected by the AppMetrica service. In Android from AppSetId, in iOS from IFV.	1
+events	android_id		Android device ID.	0
+events	city	string	The name of the city in English.	0
+events	connection_type	string	Type of connection. Possible values: wifi | cell | unknown.	0
+events	country_iso_code	string	ISO country code.	1
+events	device_ipv6	string	The IP address at the time of the event in IPv6 format. For example, 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147.	0
+events	device_locale	string	The language on the device.	0
+events	device_manufacturer	string	The device manufacturer detected by the AppMetrica service (for example, Apple or Samsung).	1
+events	device_model	string	The device model detected by the AppMetrica service (for example, Galaxy S6).	1
+events	device_type	string	The device type detected by the AppMetrica service. Possible values: phone | tablet | unknown.	0
+events	google_aid	string	The device's Google AID in the format received from the device.	0
+events	ios_ifa	string	The device's IFA in the format received from the device.	0
+events	ios_ifv	string	IFV for the app in the format received from the device.	0
+events	mcc	integer	Mobile country code.	0
+events	mnc	integer	Mobile network code.	0
+events	operator_name	string	Name of the mobile operator.	0
+events	original_device_model	string	Factory model of the device (for example, the following values are possible for Galaxy S8: SM-G9550, SM-G9558, and so on).	0
+events	os_name	string	Operating system on the user's device: ios | android | windows.	1
+events	os_version	string	The version of the operating system on the user's device.	1
+events	profile_id	string	User profile ID.	1
+events	windows_aid	string	The device's Windows AID in the format received from the device.	0
+events	app_build_number	integer	App build number.	1
+events	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
+events	app_version_name	string	The app version in the format specified by the developer.	1
+events	application_id	integer	Unique numeric identifier for the application in AppMetrica.	0
+events	appmetrica_sdk_version		Version of the AppMetrica SDK.	0
+installations	application_id	integer	Unique numeric identifier for the application in AppMetrica.	0
+installations	installation_id	string	Installation ID.	0
+installations	attributed_touch_type	string	Ad interaction type: click | impression | unknown.	0
+installations	click_datetime	string	Date and time of the click/impression in yyyy-mm-dd hh:mm:ss format.	1
+installations	click_id	string	ID of the click/impression or '' (an empty string if the ID is not available).	0
+installations	click_ipv6	string	IP address at the time of the click/impression in IPv6 format. For example: 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147.	0
+installations	click_timestamp	integer	Time of the click/impression in Unix time format, in seconds.	0
+installations	click_url_parameters	string	Parameters as they are shown in the URL. Special characters must be escaped (for example, ?param1=1&param2=2... will look like ?param1%3D1%26param2%3D2... in the request).	0
+installations	click_user_agent	string	User-agent of the click/impression.	0
+installations	profile_id	string	User profile ID.	1
+installations	publisher_id	integer	ID of the AppMetrica publisher.	0
+installations	publisher_name	string	Name of the AppMetrica partner.	1
+installations	tracker_name	string	Name of the tracker being added to the AppMetrica interface.	1
+installations	tracking_id	integer	ID of the AppMetrica tracker.	0
+installations	install_datetime	string	Date and time of the installation in yyyy-mm-dd hh:mm:ss.	1
+installations	install_ipv6	string	The IP address at the time of the installation in IPv6 format (for example, 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147).	0
+installations	install_receive_datetime	string	Date and time when the install event was received on the server side. May differ from install_datetime due to network delays or if the user's device was not connected at the time of the event.	0
+installations	install_receive_timestamp	integer	Time when the install event was received on the server side in Unix time format. May differ from install_timestamp due to network delays or if the user's device was not connected at the time of the event.	0
+installations	install_timestamp	integer	Time of the installation in Unix time format, in seconds.	0
+installations	is_reattribution	boolean	Whether the installation is reattributed to the new source. Possible values: true | false.	1
+installations	is_reinstallation	boolean	Whether the app has been reinstalled. Possible values: true | false.	1
+installations	match_type	string	Attribution method: fingerprint | referrer | identifier | '' (empty string).	0
+installations	fingerprint_method	string	The method that was effective for attribution using fingerprint. Acceptable values: unknown fingerprint ctv desktop	0
+installations	android_id		Android device ID.	0
+installations	appmetrica_device_id	integer	A unique device identifier detected by the AppMetrica service. In Android from AppSetId, in iOS from IFV.	1
+installations	appmetrica_sdk_version		Version of the AppMetrica SDK.	0
+installations	city	string	The name of the city in English.	0
+installations	connection_type	string	Type of connection. Possible values: wifi | cell | unknown.	0
+installations	country_iso_code	string	ISO country code.	1
+installations	device_locale	string	The language on the device.	0
+installations	device_manufacturer	string	The device manufacturer detected by the AppMetrica service (for example, Apple or Samsung).	0
+installations	device_model	string	The device model detected by the AppMetrica service (for example, Galaxy S6).	1
+installations	device_type	string	The device type detected by the AppMetrica service. Possible values: phone | tablet | unknown.	0
+installations	google_aid	string	The device's Google AID in the format received from the device.	0
+installations	oaid	string	The device's Huawei OAID in the format received from the device.	0
+installations	ios_ifa	string	The device's IFA in the format received from the device.	0
+installations	ios_ifv	string	IFV for the app in the format received from the device.	0
+installations	mcc	integer	Mobile country code.	0
+installations	mnc	integer	Mobile network code.	0
+installations	operator_name	string	Name of the mobile operator.	0
+installations	os_name	string	Operating system on the user's device: ios | android | windows.	1
+installations	os_version	string	The version of the operating system on the user's device.	1
+installations	windows_aid	string	The device's Windows AID in the format received from the device.	0
+installations	app_build_number		App build number.	0
+installations	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
+installations	app_version_name	string	The app version in the format specified by the developer.	1
+postbacks	application_id	integer	Unique numeric identifier for the application in AppMetrica.	0
+postbacks	attributed_touch_type	string	Ad interaction type: click | impression | unknown.	0
+postbacks	click_datetime	string	Date and time of the click/impression in yyyy-mm-dd hh:mm:ss format.	0
+postbacks	click_id	string	ID of the click/impression or '' (an empty string if the ID is not available).	0
+postbacks	click_ipv6	string	IP address at the time of the click/impression in IPv6 format. For example: 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147.	0
+postbacks	click_timestamp	integer	Time of the click/impression in Unix time format, in seconds.	0
+postbacks	click_url_parameters	string	Parameters as they are shown in the URL. Special characters must be escaped (for example, ?param1=1&param2=2... will look like ?param1%3D1%26param2%3D2... in the request).	0
+postbacks	click_user_agent	string	User-agent of the click/impression.	0
+postbacks	profile_id		User profile ID.	1
+postbacks	publisher_id	integer	ID of the AppMetrica publisher. You may use it to identify the publisher in AppMetrica reports. If unattributed postbacks are enabled for the tracker, the field value will be 0.	0
+postbacks	publisher_name	string	Name of the AppMetrica partner. If unattributed postbacks are enabled for the tracker, the field value will be empty.	1
+postbacks	tracker_name	string	Name of the tracker being added to the AppMetrica interface. If unattributed postbacks are enabled for the tracker, the field value will be empty.	1
+postbacks	tracking_id	integer	ID of the AppMetrica tracker. You may use it to identify the publisher in AppMetrica reports. If unattributed postbacks are enabled for the tracker, the field value will be 0.	0
+postbacks	install_datetime	string	Date and time of the installation in yyyy-mm-dd hh:mm:ss.	0
+postbacks	install_ipv6	string	The IP address at the time of the installation in IPv6 format (for example, 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147).	0
+postbacks	install_timestamp	integer	Time of the installation in Unix time format, in seconds.	0
+postbacks	match_type	string	Attribution method: fingerprint | referrer | identifier | '' (empty string).	0
+postbacks	appmetrica_device_id	integer	A unique device identifier detected by the AppMetrica service. In Android from AppSetId, in iOS from IFV.	1
+postbacks	city		The name of the city where the click was made (in English).	0
+postbacks	country_iso_code		ISO country code.	0
+postbacks	device_locale	string	The language on the device.	0
+postbacks	device_manufacturer	string	The device manufacturer detected by the AppMetrica service (for example, Apple or Samsung).	0
+postbacks	device_model	string	The device model detected by the AppMetrica service (for example, Galaxy S6).	0
+postbacks	device_type	string	The device type detected by the AppMetrica service. Possible values: phone | tablet | unknown.	0
+postbacks	google_aid	string	The device's Google AID in the format received from the device.	0
+postbacks	oaid	string	The device's Huawei OAID in the format received from the device.	0
+postbacks	ios_ifa	string	The device's IFA in the format received from the device.	0
+postbacks	os_name	string	Operating system on the user's device: ios | android | windows.	1
+postbacks	os_version	string	The version of the operating system on the user's device.	0
+postbacks	windows_aid	string	The device's Windows AID in the format received from the device.	0
+postbacks	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
+postbacks	app_version_name	string	The app version in the format specified by the developer.	1
+postbacks	conversion_datetime	string	Date and time of the event (for CPA postback), installation (for CPI postback), or re-engagement (for CPR postback) in yyyy-mm-dd hh:mm:ss format.	1
+postbacks	conversion_timestamp	integer	Time of the event (for CPA postback), installation (for CPI postback), or re-engagement (for CPR postback) in Unix time format.	0
+postbacks	event_name	string	Name of the event (as passed to the SDK).	1
+postbacks	attempt_datetime	string		1
+postbacks	attempt_timestamp	integer		0
+postbacks	cost_model (postback_type)			0
+postbacks	notifying_status	string		0
+postbacks	postback_url	string		1
+postbacks	postback_url_parameters	string		0
+postbacks	response_body	string		0
+postbacks	response_code	integer		1
+profiles_v2	profile_id	string	User profile ID.	1
+profiles_v2	appmetrica_gender	string	Gender.	0
+profiles_v2	appmetrica_birth_date	string	Age.	0
+profiles_v2	appmetrica_notifications_enabled	boolean	Notifications are enabled.	0
+profiles_v2	appmetrica_name	string	Name.	0
+profiles_v2	<any attribute name>		Name of a custom attribute.	0
+profiles_v2	appmetrica_crashes	integer	Number of crashes.	1
+profiles_v2	appmetrica_errors	integer	Number of errors.	1
+profiles_v2	appmetrica_first_session_date	string	Date of the first session.	1
+profiles_v2	appmetrica_last_start_date	string	Date when the app was last launched.	1
+profiles_v2	appmetrica_push_opens	integer	Number of opened push notifications.	0
+profiles_v2	appmetrica_push_send_count	integer	Number of sent push notifications.	0
+profiles_v2	appmetrica_sdk_version	integer	Version of the AppMetrica SDK.	0
+profiles_v2	appmetrica_sessions	integer	Number of sessions.	1
+profiles_v2	android_id	string	Android device ID.	0
+profiles_v2	appmetrica_device_id	integer	A unique device identifier detected by the AppMetrica service. In Android from AppSetId, in iOS from IFV.	1
+profiles_v2	city	string	The name of the city in English.	0
+profiles_v2	connection_type	string	Type of connection. Possible values: wifi | cell | unknown.	0
+profiles_v2	country_iso_code	string	ISO country code.	1
+profiles_v2	device_manufacturer	string	The device manufacturer detected by the AppMetrica service (for example, Apple or Samsung).	0
+profiles_v2	device_model	string	The device model detected by the AppMetrica service (for example, Galaxy S6).	1
+profiles_v2	device_type	string	The device type detected by the AppMetrica service. Possible values: phone | tablet | unknown.	0
+profiles_v2	google_aid	string	The device's Google AID in the format received from the device.	0
+profiles_v2	ios_ifa	string	The device's IFA in the format received from the device.	0
+profiles_v2	ios_ifv	string	IFV for the app in the format received from the device.	0
+profiles_v2	mcc	integer	Mobile country code.	0
+profiles_v2	mnc	integer	Mobile network code.	0
+profiles_v2	operator_name	string	Name of the mobile operator.	0
+profiles_v2	os_name	string	Operating system on the user's device: ios | android | windows.	1
+profiles_v2	os_version	string	The version of the operating system on the user's device.	1
+profiles_v2	windows_aid	string	The device's Windows AID in the format received from the device.	0
+profiles_v2	app_build_number	integer	App build number.	0
+profiles_v2	app_framework	integer	Framework type. Returns one of the following values: "0": Native. "1": Unity. "2": Xamarin. "3": React. "4": Cordova.	0
+profiles_v2	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
+profiles_v2	app_version_name	string	The app version in the format specified by the developer.	1
+push_tokens	token	string	Push token value.	1
+push_tokens	token_datetime	string	Time of token creation in yyyy-mm-dd hh:mm:ss format.	1
+push_tokens	token_receive_datetime	string	Time when the token was received on the server side in yyyy-mm-dd hh:mm:ss format. It may differ from token_datetime due to network delays or problems with the user's internet connection.	0
+push_tokens	token_receive_timestamp	integer	Time when the token was received on the server side in Unix time format. It may differ from token_datetime due to network delays or problems with the user's internet connection.	0
+push_tokens	token_timestamp	integer	Time of token creation in Unix time format.	0
+push_tokens	appmetrica_device_id	integer	A unique device identifier detected by the AppMetrica service. In Android from AppSetId, in iOS from IFV.	1
+push_tokens	city	string	The name of the city in English.	0
+push_tokens	connection_type	string	Type of connection. Possible values: wifi | cell | unknown.	0
+push_tokens	country_iso_code	string	ISO country code.	0
+push_tokens	device_ipv6	string	The IP address at the time of the event in IPv6 format. For example, 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147.	0
+push_tokens	device_locale	string	The language on the device.	0
+push_tokens	device_manufacturer	string	The device manufacturer detected by the AppMetrica service (for example, Apple or Samsung).	0
+push_tokens	device_model	string	The device model detected by the AppMetrica service (for example, Galaxy S6).	0
+push_tokens	device_type	string	The device type detected by the AppMetrica service. Possible values: phone | tablet | unknown.	0
+push_tokens	google_aid	string	The device's Google AID in the format received from the device.	0
+push_tokens	ios_ifa	string	The device's IFA in the format received from the device.	0
+push_tokens	ios_ifv	string	IFV for the app in the format received from the device.	0
+push_tokens	mcc	integer	Mobile country code.	0
+push_tokens	mnc	integer	Mobile network code.	0
+push_tokens	operator_name	string	Name of the mobile operator.	0
+push_tokens	os_name	string	Operating system on the user's device: ios | android | windows.	1
+push_tokens	os_version	string	The version of the operating system on the user's device.	0
+push_tokens	profile_id	string	User profile ID.	1
+push_tokens	windows_aid	string	The device's Windows AID in the format received from the device.	0
+push_tokens	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
+push_tokens	app_version_name	string	The app version in the format specified by the developer.	1
+push_tokens	application_id	integer	Unique numeric identifier for the application in AppMetrica.	0
+revenue_events	revenue_quantity	integer	Quantity of products purchased.	1
+revenue_events	revenue_price	string	Price. It can be negative, e.g. for refunds.	1
+revenue_events	revenue_currency	string	Currency code of the purchase in ISO 4217 format.	1
+revenue_events	revenue_product_id	string	Item ID.	1
+revenue_events	revenue_order_id	string	Order ID.	1
+revenue_events	revenue_order_id_source	string	Source of the order ID. Possible values: autogenerated | user_defined.	0
+revenue_events	is_revenue_verified	string	The flag that indicates the purchase verification in the store. Possible values: true: Verified. false: Verified and rejected. undefined: Unknown.	1
+revenue_events	is_revenue_autocollected		The flag of In-App purchase automatic tracking. Possible values: true: Collected automatically. false: Sent manually. undefined: Unknown.	0
+revenue_events	revenue_inapp_type		Purchase or subscription interaction flag. Possible values: one_time_purchase subscription	0
+revenue_events	revenue_event_type		Event subtype. Possible values: one_time_purchase trial_subscription_started intro_subscription_started promo_subscription_started subscription_converted subscription_started subscription_renewed subscription_cancelled subscription_uncancelled subscription_expired subscription_billing_issues refund unknown	0
+revenue_events	event_datetime	string	Date and time of the event in yyyy-mm-dd hh:mm:ss format.	1
+revenue_events	event_name	string	Name of the event (as passed to the SDK).	1
+revenue_events	event_receive_datetime	string	Date and time the event was received on the server side. May differ from event_datetime due to network delays or if the user's device was not connected at the time of the event.	0
+revenue_events	event_receive_timestamp	integer	Time when the event was received on the server side in Unix time format. May differ from event_timestamp due to network delays or if the user's device was not connected at the time of the event.	0
+revenue_events	event_timestamp	integer	Time of the event in Unix time format. With the Post API, you can upload events only if the difference between the event date (event_timestamp) and the upload date is no more than 14 days. The API expects a value in seconds.	0
+revenue_events	session_id	integer	Session ID. The set of values installation_id, session_id and the platform device ID (google_aid / ios_ifa) allows you to uniquely identify a user's session.	1
+revenue_events	installation_id	string	Installation ID.	0
+revenue_events	android_id	string	Android device ID.	0
+revenue_events	appmetrica_device_id	integer	A unique device identifier detected by the AppMetrica service. In Android from AppSetId, in iOS from IFV.	1
+revenue_events	appmetrica_sdk_version	integer	Version of the AppMetrica SDK.	0
+revenue_events	city	string	The name of the city in English.	0
+revenue_events	connection_type	string	Type of connection. Possible values: wifi | cell | unknown.	0
+revenue_events	country_iso_code	string	ISO country code.	1
+revenue_events	device_ipv6	string	The IP address at the time of the event in IPv6 format. For example, 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147.	0
+revenue_events	device_locale	string	The language on the device.	0
+revenue_events	device_manufacturer	string	The device manufacturer detected by the AppMetrica service (for example, Apple or Samsung).	0
+revenue_events	device_model	string	The device model detected by the AppMetrica service (for example, Galaxy S6).	0
+revenue_events	google_aid	string	The device's Google AID in the format received from the device.	0
+revenue_events	ios_ifa	string	The device's IFA in the format received from the device.	0
+revenue_events	ios_ifv	string	IFV for the app in the format received from the device.	0
+revenue_events	mcc	integer	Mobile country code.	0
+revenue_events	mnc	integer	Mobile network code.	0
+revenue_events	operator_name	string	Name of the mobile operator.	0
+revenue_events	original_device_model	string	Factory model of the device (for example, the following values are possible for Galaxy S8: SM-G9550, SM-G9558, and so on).	0
+revenue_events	os_name		Operating system on the user's device: ios | android | windows.	1
+revenue_events	os_version	string	The version of the operating system on the user's device.	0
+revenue_events	profile_id	string	User profile ID.	1
+revenue_events	windows_aid	string	The device's Windows AID in the format received from the device.	0
+revenue_events	app_build_number	integer	App build number.	0
+revenue_events	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
+revenue_events	app_version_name	string	The app version in the format specified by the developer.	1
+sessions_starts	session_id	integer	Session ID. The set of values installation_id, session_id and the platform device ID (google_aid / ios_ifa) allows you to uniquely identify a user's session.	1
+sessions_starts	session_start_datetime	string	Date and time of the session start in yyyy-mm-dd hh:mm:ss format.	1
+sessions_starts	session_start_receive_datetime	string	Time when the session start message was received on the server side in yyyy-mm-dd hh:mm:ss format. It may differ from session_datetime due to network delays or problems with the user's internet connection.	0
+sessions_starts	session_start_receive_timestamp	integer	Time when the session start message was received on the server side in Unix time format. It may differ from session_timestamp due to network delays or problems with the user's internet connection.	0
+sessions_starts	session_start_timestamp	integer	Time of the session start in Unix time format.	0
+sessions_starts	android_id		Android device ID.	0
+sessions_starts	appmetrica_device_id	integer	A unique device identifier detected by the AppMetrica service. In Android from AppSetId, in iOS from IFV.	1
+sessions_starts	appmetrica_sdk_version		Version of the AppMetrica SDK.	0
+sessions_starts	city	string	The name of the city in English.	0
+sessions_starts	connection_type	string	Type of connection. Possible values: wifi | cell | unknown.	0
+sessions_starts	country_iso_code	string	ISO country code.	1
+sessions_starts	device_ipv6	string	The IP address at the time of the event in IPv6 format. For example, 2a02:6b8::40c:6676:baff:fea6:53d8, ::ffff:5.255.232.147.	0
+sessions_starts	device_locale	string	The language on the device.	0
+sessions_starts	device_manufacturer	string	The device manufacturer detected by the AppMetrica service (for example, Apple or Samsung).	1
+sessions_starts	device_model	string	The device model detected by the AppMetrica service (for example, Galaxy S6).	1
+sessions_starts	device_type	string	The device type detected by the AppMetrica service. Possible values: phone | tablet | unknown.	0
+sessions_starts	google_aid	string	The device's Google AID in the format received from the device.	0
+sessions_starts	ios_ifa	string	The device's IFA in the format received from the device.	0
+sessions_starts	ios_ifv	string	IFV for the app in the format received from the device.	0
+sessions_starts	mcc	integer	Mobile country code.	0
+sessions_starts	mnc	integer	Mobile network code.	0
+sessions_starts	operator_name	string	Name of the mobile operator.	0
+sessions_starts	os_name	string	Operating system on the user's device: ios | android | windows.	1
+sessions_starts	os_version	string	The version of the operating system on the user's device.	1
+sessions_starts	profile_id	string	User profile ID.	1
+sessions_starts	windows_aid	string	The device's Windows AID in the format received from the device.	0
+sessions_starts	app_build_number	integer	App build number.	1
+sessions_starts	app_package_name	string	The package name for Android, or the Bundle ID for iOS (for example, ru.yandex.metro).	0
+sessions_starts	app_version_name	string	The app version in the format specified by the developer.	1
+sessions_starts	application_id	integer	Unique numeric identifier for the application in AppMetrica.	0

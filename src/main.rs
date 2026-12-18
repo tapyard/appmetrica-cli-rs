@@ -1,4 +1,5 @@
 mod auth;
+mod catalog;
 mod cli;
 mod client;
 mod config;

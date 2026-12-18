@@ -1,0 +1,2223 @@
+kind	id	namespace	title	filter_ops	description
+dimension	ym:ae:ageInterval	ae	User age, interval	!. != < <= =. == > >=	
+dimension	ym:ae:appID	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:appVersion	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:appVersionDetails	ae		!. != < <= =. == > >=	
+dimension	ym:ae:application	ae		!. != < <= =. == > >=	
+dimension	ym:ae:appmetrica1pdEmailPassed	ae		!. != =. ==	
+dimension	ym:ae:appmetrica1pdPhonePassed	ae		!. != =. ==	
+dimension	ym:ae:appmetrica1pdTelegramPassed	ae		!. != =. ==	
+dimension	ym:ae:appmetricaAgeInterval	ae		!. != < <= =. == > >=	
+dimension	ym:ae:appmetricaGender	ae		!. != =. ==	
+dimension	ym:ae:appmetricaNotifications	ae		!. != =. ==	
+dimension	ym:ae:attributionTouchType	ae		!. != =. ==	
+dimension	ym:ae:buildNumber	ae		!. != < <= =. == > >=	
+dimension	ym:ae:buildNumberDetails	ae		!. != < <= =. == > >=	
+dimension	ym:ae:campaign	ae		!. != =. ==	
+dimension	ym:ae:clientKitVersion	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:clientKitVersionDetails	ae		!. != < <= =. == > >=	
+dimension	ym:ae:conversion	ae		!. != =. ==	
+dimension	ym:ae:customBoolAttribute<profile_attribute_id>	ae		!. != =. ==	
+dimension	ym:ae:customCounterAttribute<profile_attribute_id>	ae		!. != < <= =. == > >=	
+dimension	ym:ae:customNumberAttribute<profile_attribute_id>	ae		!. != < <= =. == > >=	
+dimension	ym:ae:customStringAttribute<profile_attribute_id>	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:date	ae		!. != < <= =. == > >=	
+dimension	ym:ae:dateTime	ae	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:ae:dayOfMonth	ae		!. != < <= =. == > >=	
+dimension	ym:ae:dayOfWeek	ae		!. != < <= =. == > >=	
+dimension	ym:ae:dekaminute	ae		!. != < <= =. == > >=	
+dimension	ym:ae:device	ae		!. != =. ==	
+dimension	ym:ae:deviceType	ae		!. != =. ==	
+dimension	ym:ae:fingerprintMethod	ae		!. != =. ==	
+dimension	ym:ae:gender	ae	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:ae:googleAID	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:hour	ae		!. != < <= =. == > >=	
+dimension	ym:ae:initialEventType	ae		!. != < <= =. == > >=	
+dimension	ym:ae:iosIFA	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:isRooted	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:locale	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:minute	ae		!. != < <= =. == > >=	
+dimension	ym:ae:mobileDeviceBranding	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:mobileDeviceModel	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:month	ae		!. != < <= =. == > >=	
+dimension	ym:ae:networkType	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:operatingSystem	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:operatingSystemInfo	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:operatingSystemVersionInfo	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:operatorDetails	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:osMajorVersionInfo	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:profileAppID	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:profileAppVersionDetails	ae		!. != < <= =. == > >=	
+dimension	ym:ae:profileBuildNumberDetails	ae		!. != < <= =. == > >=	
+dimension	ym:ae:profileCampaign	ae		!. != =. ==	
+dimension	ym:ae:profileCampaignSource	ae		!. != =. ==	
+dimension	ym:ae:profileClientKitVersionDetails	ae		!. != < <= =. == > >=	
+dimension	ym:ae:profileDeviceType	ae		!. != =. ==	
+dimension	ym:ae:profileInstallDate	ae		!. != < <= =. == > >=	
+dimension	ym:ae:profileInstallStartOfMonth	ae		!. != < <= =. == > >=	
+dimension	ym:ae:profileInstallStartOfWeek	ae		!. != < <= =. == > >=	
+dimension	ym:ae:profileIsRooted	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:profileLocale	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:profileMobileDeviceBranding	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:profileMobileDeviceModel	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:profileOperatingSystemInfo	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:profileOperatingSystemVersionInfo	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:profilePublisher	ae		!. != =. ==	
+dimension	ym:ae:profileRegionArea	ae		!. != =. ==	
+dimension	ym:ae:profileRegionCity	ae		!. != =. ==	
+dimension	ym:ae:profileRegionCountry	ae		!. != =. ==	
+dimension	ym:ae:profileScreenResolutionDetailed	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:profileUrlParamKey	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:profileUrlParameter<url_parameter_key>	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:publisher	ae		!. != =. ==	
+dimension	ym:ae:regionArea	ae	Regions where app users are located.	!. != =. ==	
+dimension	ym:ae:regionCity	ae	Cities where app users are located.	!. != =. ==	
+dimension	ym:ae:regionCitySize	ae	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:ae:regionContinent	ae	Continents where app users are located.	!. != =. ==	
+dimension	ym:ae:regionCountry	ae	Countries where app users are located.	!. != =. ==	
+dimension	ym:ae:regionDistrict	ae	Districts where app users are located.	!. != =. ==	
+dimension	ym:ae:screenResolutionDetailed	ae	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:session	ae		!. != =. ==	
+dimension	ym:ae:sessionType	ae	Sample values: foreground, background	!. != =. ==	
+dimension	ym:ae:startOfDekaminute	ae	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:ae:startOfHour	ae	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:ae:startOfMinute	ae	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:ae:startOfMonth	ae	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:ae:startOfQuarter	ae	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:ae:startOfWeek	ae	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:ae:startOfYear	ae	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:ae:urlParamKey	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:urlParamValue	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:urlParameter<url_parameter_key>	ae		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae:year	ae		!. != < <= =. == > >=	
+dimension	ym:ae2:ageInterval	ae2	User age, interval	!. != < <= =. == > >=	
+dimension	ym:ae2:appID	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:appVersion	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:appVersionDetails	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:application	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:appmetrica1pdEmailPassed	ae2		!. != =. ==	
+dimension	ym:ae2:appmetrica1pdPhonePassed	ae2		!. != =. ==	
+dimension	ym:ae2:appmetrica1pdTelegramPassed	ae2		!. != =. ==	
+dimension	ym:ae2:appmetricaAgeInterval	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:appmetricaGender	ae2		!. != =. ==	
+dimension	ym:ae2:appmetricaNotifications	ae2		!. != =. ==	
+dimension	ym:ae2:attributionTouchType	ae2		!. != =. ==	
+dimension	ym:ae2:buildNumber	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:buildNumberDetails	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:campaign	ae2		!. != =. ==	
+dimension	ym:ae2:clientKitVersion	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:clientKitVersionDetails	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:conversion	ae2		!. != =. ==	
+dimension	ym:ae2:customBoolAttribute<profile_attribute_id>	ae2		!. != =. ==	
+dimension	ym:ae2:customCounterAttribute<profile_attribute_id>	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:customNumberAttribute<profile_attribute_id>	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:customStringAttribute<profile_attribute_id>	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:date	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:dateTime	ae2	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:ae2:dayOfMonth	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:dayOfWeek	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:dekaminute	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:device	ae2		!. != =. ==	
+dimension	ym:ae2:deviceType	ae2		!. != =. ==	
+dimension	ym:ae2:fingerprintMethod	ae2		!. != =. ==	
+dimension	ym:ae2:gender	ae2	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:ae2:googleAID	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:hour	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:initialEventType	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:iosIFA	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:isRooted	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:locale	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:minute	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:mobileDeviceBranding	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:mobileDeviceModel	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:month	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:networkType	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:operatingSystem	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:operatingSystemInfo	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:operatingSystemVersionInfo	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:operatorDetails	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:osMajorVersionInfo	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:profileAppID	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:profileAppVersionDetails	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:profileBuildNumberDetails	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:profileCampaign	ae2		!. != =. ==	
+dimension	ym:ae2:profileCampaignSource	ae2		!. != =. ==	
+dimension	ym:ae2:profileClientKitVersionDetails	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:profileDeviceType	ae2		!. != =. ==	
+dimension	ym:ae2:profileInstallDate	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:profileInstallStartOfMonth	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:profileInstallStartOfWeek	ae2		!. != < <= =. == > >=	
+dimension	ym:ae2:profileIsRooted	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:profileLocale	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:profileMobileDeviceBranding	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:profileMobileDeviceModel	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:profileOperatingSystemInfo	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:profileOperatingSystemVersionInfo	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:profilePublisher	ae2		!. != =. ==	
+dimension	ym:ae2:profileRegionArea	ae2		!. != =. ==	
+dimension	ym:ae2:profileRegionCity	ae2		!. != =. ==	
+dimension	ym:ae2:profileRegionCountry	ae2		!. != =. ==	
+dimension	ym:ae2:profileScreenResolutionDetailed	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:profileUrlParamKey	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:profileUrlParameter<url_parameter_key>	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:publisher	ae2		!. != =. ==	
+dimension	ym:ae2:regionArea	ae2	Regions where app users are located.	!. != =. ==	
+dimension	ym:ae2:regionCity	ae2	Cities where app users are located.	!. != =. ==	
+dimension	ym:ae2:regionCitySize	ae2	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:ae2:regionContinent	ae2	Continents where app users are located.	!. != =. ==	
+dimension	ym:ae2:regionCountry	ae2	Countries where app users are located.	!. != =. ==	
+dimension	ym:ae2:regionDistrict	ae2	Districts where app users are located.	!. != =. ==	
+dimension	ym:ae2:screenResolutionDetailed	ae2	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:session	ae2		!. != =. ==	
+dimension	ym:ae2:sessionType	ae2	Sample values: foreground, background	!. != =. ==	
+dimension	ym:ae2:startOfDekaminute	ae2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:ae2:startOfHour	ae2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:ae2:startOfMinute	ae2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:ae2:startOfMonth	ae2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:ae2:startOfQuarter	ae2	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:ae2:startOfWeek	ae2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:ae2:startOfYear	ae2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:ae2:urlParamKey	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:urlParamValue	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:urlParameter<url_parameter_key>	ae2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ae2:year	ae2		!. != < <= =. == > >=	
+dimension	ym:anr:ageInterval	anr	User age, interval	!. != < <= =. == > >=	
+dimension	ym:anr:anrBinaryName	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:anrEventObj	anr		!. != =. ==	
+dimension	ym:anr:anrFileName	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:anrGroup	anr		!. != =. ==	
+dimension	ym:anr:anrGroupComment	anr		!. != =. ==	
+dimension	ym:anr:anrGroupFirstOccurrence	anr		!. != =. ==	
+dimension	ym:anr:anrGroupLastOccurrence	anr		!. != =. ==	
+dimension	ym:anr:anrGroupObj	anr		!. != =. ==	
+dimension	ym:anr:anrGroupStatus	anr		!. != =. ==	
+dimension	ym:anr:anrMethodName	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:anrSourceLine	anr		!. != < <= =. == > >=	
+dimension	ym:anr:appID	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:appVersion	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:appVersionDetails	anr		!. != < <= =. == > >=	
+dimension	ym:anr:application	anr		!. != < <= =. == > >=	
+dimension	ym:anr:appmetrica1pdEmailPassed	anr		!. != =. ==	
+dimension	ym:anr:appmetrica1pdPhonePassed	anr		!. != =. ==	
+dimension	ym:anr:appmetrica1pdTelegramPassed	anr		!. != =. ==	
+dimension	ym:anr:appmetricaAgeInterval	anr		!. != < <= =. == > >=	
+dimension	ym:anr:appmetricaGender	anr		!. != =. ==	
+dimension	ym:anr:appmetricaNotifications	anr		!. != =. ==	
+dimension	ym:anr:buildNumber	anr		!. != < <= =. == > >=	
+dimension	ym:anr:buildNumberDetails	anr		!. != < <= =. == > >=	
+dimension	ym:anr:clientKitVersion	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:clientKitVersionDetails	anr		!. != < <= =. == > >=	
+dimension	ym:anr:customBoolAttribute<profile_attribute_id>	anr		!. != =. ==	
+dimension	ym:anr:customCounterAttribute<profile_attribute_id>	anr		!. != < <= =. == > >=	
+dimension	ym:anr:customNumberAttribute<profile_attribute_id>	anr		!. != < <= =. == > >=	
+dimension	ym:anr:customStringAttribute<profile_attribute_id>	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:date	anr		!. != < <= =. == > >=	
+dimension	ym:anr:dateTime	anr	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:anr:dayOfMonth	anr		!. != < <= =. == > >=	
+dimension	ym:anr:dayOfWeek	anr		!. != < <= =. == > >=	
+dimension	ym:anr:dekaminute	anr		!. != < <= =. == > >=	
+dimension	ym:anr:device	anr		!. != =. ==	
+dimension	ym:anr:deviceType	anr		!. != =. ==	
+dimension	ym:anr:eventEnvironmentKey	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:eventEnvironmentValue	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:gender	anr	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:anr:googleAID	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:hour	anr		!. != < <= =. == > >=	
+dimension	ym:anr:iosIFA	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:isRooted	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:locale	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:minute	anr		!. != < <= =. == > >=	
+dimension	ym:anr:mobileDeviceBranding	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:mobileDeviceModel	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:month	anr		!. != < <= =. == > >=	
+dimension	ym:anr:networkType	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:operatingSystem	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:operatingSystemInfo	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:operatingSystemVersionInfo	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:operatorDetails	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:osMajorVersionInfo	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:profileAppID	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:profileAppVersionDetails	anr		!. != < <= =. == > >=	
+dimension	ym:anr:profileBuildNumberDetails	anr		!. != < <= =. == > >=	
+dimension	ym:anr:profileCampaign	anr		!. != =. ==	
+dimension	ym:anr:profileCampaignSource	anr		!. != =. ==	
+dimension	ym:anr:profileClientKitVersionDetails	anr		!. != < <= =. == > >=	
+dimension	ym:anr:profileDeviceType	anr		!. != =. ==	
+dimension	ym:anr:profileInstallDate	anr		!. != < <= =. == > >=	
+dimension	ym:anr:profileInstallStartOfMonth	anr		!. != < <= =. == > >=	
+dimension	ym:anr:profileInstallStartOfWeek	anr		!. != < <= =. == > >=	
+dimension	ym:anr:profileIsRooted	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:profileLocale	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:profileMobileDeviceBranding	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:profileMobileDeviceModel	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:profileOperatingSystemInfo	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:profileOperatingSystemVersionInfo	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:profilePublisher	anr		!. != =. ==	
+dimension	ym:anr:profileRegionArea	anr		!. != =. ==	
+dimension	ym:anr:profileRegionCity	anr		!. != =. ==	
+dimension	ym:anr:profileRegionCountry	anr		!. != =. ==	
+dimension	ym:anr:profileScreenResolutionDetailed	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:profileUrlParamKey	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:profileUrlParameter<url_parameter_key>	anr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:regionArea	anr	Regions where app users are located.	!. != =. ==	
+dimension	ym:anr:regionCity	anr	Cities where app users are located.	!. != =. ==	
+dimension	ym:anr:regionCitySize	anr	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:anr:regionContinent	anr	Continents where app users are located.	!. != =. ==	
+dimension	ym:anr:regionCountry	anr	Countries where app users are located.	!. != =. ==	
+dimension	ym:anr:regionDistrict	anr	Districts where app users are located.	!. != =. ==	
+dimension	ym:anr:screenResolutionDetailed	anr	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr:session	anr		!. != =. ==	
+dimension	ym:anr:sessionType	anr	Sample values: foreground, background	!. != =. ==	
+dimension	ym:anr:startOfDekaminute	anr	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:anr:startOfHour	anr	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:anr:startOfMinute	anr	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:anr:startOfMonth	anr	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:anr:startOfQuarter	anr	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:anr:startOfWeek	anr	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:anr:startOfYear	anr	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:anr:year	anr		!. != < <= =. == > >=	
+dimension	ym:anr2:ageInterval	anr2	User age, interval	!. != < <= =. == > >=	
+dimension	ym:anr2:anrBinaryName	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:anrEventObj	anr2		!. != =. ==	
+dimension	ym:anr2:anrFileName	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:anrGroup	anr2		!. != =. ==	
+dimension	ym:anr2:anrGroupComment	anr2		!. != =. ==	
+dimension	ym:anr2:anrGroupFirstOccurrence	anr2		!. != =. ==	
+dimension	ym:anr2:anrGroupLastOccurrence	anr2		!. != =. ==	
+dimension	ym:anr2:anrGroupObj	anr2		!. != =. ==	
+dimension	ym:anr2:anrGroupStatus	anr2		!. != =. ==	
+dimension	ym:anr2:anrMethodName	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:anrSourceLine	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:appID	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:appVersion	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:appVersionDetails	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:application	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:appmetrica1pdEmailPassed	anr2		!. != =. ==	
+dimension	ym:anr2:appmetrica1pdPhonePassed	anr2		!. != =. ==	
+dimension	ym:anr2:appmetrica1pdTelegramPassed	anr2		!. != =. ==	
+dimension	ym:anr2:appmetricaAgeInterval	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:appmetricaGender	anr2		!. != =. ==	
+dimension	ym:anr2:appmetricaNotifications	anr2		!. != =. ==	
+dimension	ym:anr2:buildNumber	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:buildNumberDetails	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:clientKitVersion	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:clientKitVersionDetails	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:customBoolAttribute<profile_attribute_id>	anr2		!. != =. ==	
+dimension	ym:anr2:customCounterAttribute<profile_attribute_id>	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:customNumberAttribute<profile_attribute_id>	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:customStringAttribute<profile_attribute_id>	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:date	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:dateTime	anr2	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:anr2:dayOfMonth	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:dayOfWeek	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:dekaminute	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:device	anr2		!. != =. ==	
+dimension	ym:anr2:deviceType	anr2		!. != =. ==	
+dimension	ym:anr2:eventEnvironmentKey	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:eventEnvironmentValue	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:gender	anr2	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:anr2:googleAID	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:hour	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:iosIFA	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:isRooted	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:locale	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:minute	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:mobileDeviceBranding	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:mobileDeviceModel	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:month	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:networkType	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:operatingSystem	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:operatingSystemInfo	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:operatingSystemVersionInfo	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:operatorDetails	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:osMajorVersionInfo	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:profileAppID	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:profileAppVersionDetails	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:profileBuildNumberDetails	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:profileCampaign	anr2		!. != =. ==	
+dimension	ym:anr2:profileCampaignSource	anr2		!. != =. ==	
+dimension	ym:anr2:profileClientKitVersionDetails	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:profileDeviceType	anr2		!. != =. ==	
+dimension	ym:anr2:profileInstallDate	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:profileInstallStartOfMonth	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:profileInstallStartOfWeek	anr2		!. != < <= =. == > >=	
+dimension	ym:anr2:profileIsRooted	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:profileLocale	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:profileMobileDeviceBranding	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:profileMobileDeviceModel	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:profileOperatingSystemInfo	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:profileOperatingSystemVersionInfo	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:profilePublisher	anr2		!. != =. ==	
+dimension	ym:anr2:profileRegionArea	anr2		!. != =. ==	
+dimension	ym:anr2:profileRegionCity	anr2		!. != =. ==	
+dimension	ym:anr2:profileRegionCountry	anr2		!. != =. ==	
+dimension	ym:anr2:profileScreenResolutionDetailed	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:profileUrlParamKey	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:profileUrlParameter<url_parameter_key>	anr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:regionArea	anr2	Regions where app users are located.	!. != =. ==	
+dimension	ym:anr2:regionCity	anr2	Cities where app users are located.	!. != =. ==	
+dimension	ym:anr2:regionCitySize	anr2	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:anr2:regionContinent	anr2	Continents where app users are located.	!. != =. ==	
+dimension	ym:anr2:regionCountry	anr2	Countries where app users are located.	!. != =. ==	
+dimension	ym:anr2:regionDistrict	anr2	Districts where app users are located.	!. != =. ==	
+dimension	ym:anr2:screenResolutionDetailed	anr2	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:anr2:session	anr2		!. != =. ==	
+dimension	ym:anr2:sessionType	anr2	Sample values: foreground, background	!. != =. ==	
+dimension	ym:anr2:startOfDekaminute	anr2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:anr2:startOfHour	anr2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:anr2:startOfMinute	anr2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:anr2:startOfMonth	anr2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:anr2:startOfQuarter	anr2	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:anr2:startOfWeek	anr2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:anr2:startOfYear	anr2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:anr2:year	anr2		!. != < <= =. == > >=	
+dimension	ym:ce:ageInterval	ce	User age, interval	!. != < <= =. == > >=	
+dimension	ym:ce:appID	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:appVersion	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:appVersionDetails	ce		!. != < <= =. == > >=	
+dimension	ym:ce:application	ce		!. != < <= =. == > >=	
+dimension	ym:ce:appmetrica1pdEmailPassed	ce		!. != =. ==	
+dimension	ym:ce:appmetrica1pdPhonePassed	ce		!. != =. ==	
+dimension	ym:ce:appmetrica1pdTelegramPassed	ce		!. != =. ==	
+dimension	ym:ce:appmetricaAgeInterval	ce		!. != < <= =. == > >=	
+dimension	ym:ce:appmetricaGender	ce		!. != =. ==	
+dimension	ym:ce:appmetricaNotifications	ce		!. != =. ==	
+dimension	ym:ce:buildNumber	ce		!. != < <= =. == > >=	
+dimension	ym:ce:buildNumberDetails	ce		!. != < <= =. == > >=	
+dimension	ym:ce:clientKitVersion	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:clientKitVersionDetails	ce		!. != < <= =. == > >=	
+dimension	ym:ce:customBoolAttribute<profile_attribute_id>	ce		!. != =. ==	
+dimension	ym:ce:customCounterAttribute<profile_attribute_id>	ce		!. != < <= =. == > >=	
+dimension	ym:ce:customNumberAttribute<profile_attribute_id>	ce		!. != < <= =. == > >=	
+dimension	ym:ce:customStringAttribute<profile_attribute_id>	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:date	ce		!. != < <= =. == > >=	
+dimension	ym:ce:dateTime	ce	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:ce:dayOfMonth	ce		!. != < <= =. == > >=	
+dimension	ym:ce:dayOfWeek	ce		!. != < <= =. == > >=	
+dimension	ym:ce:dekaminute	ce		!. != < <= =. == > >=	
+dimension	ym:ce:device	ce		!. != =. ==	
+dimension	ym:ce:deviceType	ce		!. != =. ==	
+dimension	ym:ce:eventLabel	ce	Client event name	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:gender	ce	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:ce:googleAID	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:hour	ce		!. != < <= =. == > >=	
+dimension	ym:ce:iosIFA	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:isRooted	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:locale	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:minute	ce		!. != < <= =. == > >=	
+dimension	ym:ce:mobileDeviceBranding	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:mobileDeviceModel	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:month	ce		!. != < <= =. == > >=	
+dimension	ym:ce:networkType	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:operatingSystem	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:operatingSystemInfo	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:operatingSystemVersionInfo	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:operatorDetails	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:osMajorVersionInfo	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:paramValue<param_value_path>	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:paramsLevel1	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:paramsLevel2	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:paramsLevel3	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:paramsLevel4	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:paramsLevel5	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:paramsValueDoubleOrNaN	ce		!. != < <= =. == > >=	
+dimension	ym:ce:paramsValueNormalized	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:profileAppID	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:profileAppVersionDetails	ce		!. != < <= =. == > >=	
+dimension	ym:ce:profileBuildNumberDetails	ce		!. != < <= =. == > >=	
+dimension	ym:ce:profileCampaign	ce		!. != =. ==	
+dimension	ym:ce:profileCampaignSource	ce		!. != =. ==	
+dimension	ym:ce:profileClientKitVersionDetails	ce		!. != < <= =. == > >=	
+dimension	ym:ce:profileDeviceType	ce		!. != =. ==	
+dimension	ym:ce:profileInstallDate	ce		!. != < <= =. == > >=	
+dimension	ym:ce:profileInstallStartOfMonth	ce		!. != < <= =. == > >=	
+dimension	ym:ce:profileInstallStartOfWeek	ce		!. != < <= =. == > >=	
+dimension	ym:ce:profileIsRooted	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:profileLocale	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:profileMobileDeviceBranding	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:profileMobileDeviceModel	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:profileOperatingSystemInfo	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:profileOperatingSystemVersionInfo	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:profilePublisher	ce		!. != =. ==	
+dimension	ym:ce:profileRegionArea	ce		!. != =. ==	
+dimension	ym:ce:profileRegionCity	ce		!. != =. ==	
+dimension	ym:ce:profileRegionCountry	ce		!. != =. ==	
+dimension	ym:ce:profileScreenResolutionDetailed	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:profileUrlParamKey	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:profileUrlParameter<url_parameter_key>	ce		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:regionArea	ce	Regions where app users are located.	!. != =. ==	
+dimension	ym:ce:regionCity	ce	Cities where app users are located.	!. != =. ==	
+dimension	ym:ce:regionCitySize	ce	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:ce:regionContinent	ce	Continents where app users are located.	!. != =. ==	
+dimension	ym:ce:regionCountry	ce	Countries where app users are located.	!. != =. ==	
+dimension	ym:ce:regionDistrict	ce	Districts where app users are located.	!. != =. ==	
+dimension	ym:ce:screenResolutionDetailed	ce	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce:session	ce		!. != =. ==	
+dimension	ym:ce:sessionType	ce	Sample values: foreground, background	!. != =. ==	
+dimension	ym:ce:startOfDekaminute	ce	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:ce:startOfHour	ce	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:ce:startOfMinute	ce	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:ce:startOfMonth	ce	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:ce:startOfQuarter	ce	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:ce:startOfWeek	ce	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:ce:startOfYear	ce	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:ce:year	ce		!. != < <= =. == > >=	
+dimension	ym:ce2:ageInterval	ce2	User age, interval	!. != < <= =. == > >=	
+dimension	ym:ce2:appID	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:appVersion	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:appVersionDetails	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:application	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:appmetrica1pdEmailPassed	ce2		!. != =. ==	
+dimension	ym:ce2:appmetrica1pdPhonePassed	ce2		!. != =. ==	
+dimension	ym:ce2:appmetrica1pdTelegramPassed	ce2		!. != =. ==	
+dimension	ym:ce2:appmetricaAgeInterval	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:appmetricaGender	ce2		!. != =. ==	
+dimension	ym:ce2:appmetricaNotifications	ce2		!. != =. ==	
+dimension	ym:ce2:buildNumber	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:buildNumberDetails	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:clientKitVersion	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:clientKitVersionDetails	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:customBoolAttribute<profile_attribute_id>	ce2		!. != =. ==	
+dimension	ym:ce2:customCounterAttribute<profile_attribute_id>	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:customNumberAttribute<profile_attribute_id>	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:customStringAttribute<profile_attribute_id>	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:date	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:dateTime	ce2	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:ce2:dayOfMonth	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:dayOfWeek	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:dekaminute	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:device	ce2		!. != =. ==	
+dimension	ym:ce2:deviceType	ce2		!. != =. ==	
+dimension	ym:ce2:eventLabel	ce2	Client event name	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:gender	ce2	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:ce2:googleAID	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:hour	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:iosIFA	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:isRooted	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:locale	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:minute	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:mobileDeviceBranding	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:mobileDeviceModel	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:month	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:networkType	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:operatingSystem	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:operatingSystemInfo	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:operatingSystemVersionInfo	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:operatorDetails	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:osMajorVersionInfo	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:paramValue<param_value_path>	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:paramsLevel1	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:paramsLevel2	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:paramsLevel3	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:paramsLevel4	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:paramsLevel5	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:paramsValueDoubleOrNaN	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:paramsValueNormalized	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:profileAppID	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:profileAppVersionDetails	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:profileBuildNumberDetails	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:profileCampaign	ce2		!. != =. ==	
+dimension	ym:ce2:profileCampaignSource	ce2		!. != =. ==	
+dimension	ym:ce2:profileClientKitVersionDetails	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:profileDeviceType	ce2		!. != =. ==	
+dimension	ym:ce2:profileInstallDate	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:profileInstallStartOfMonth	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:profileInstallStartOfWeek	ce2		!. != < <= =. == > >=	
+dimension	ym:ce2:profileIsRooted	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:profileLocale	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:profileMobileDeviceBranding	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:profileMobileDeviceModel	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:profileOperatingSystemInfo	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:profileOperatingSystemVersionInfo	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:profilePublisher	ce2		!. != =. ==	
+dimension	ym:ce2:profileRegionArea	ce2		!. != =. ==	
+dimension	ym:ce2:profileRegionCity	ce2		!. != =. ==	
+dimension	ym:ce2:profileRegionCountry	ce2		!. != =. ==	
+dimension	ym:ce2:profileScreenResolutionDetailed	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:profileUrlParamKey	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:profileUrlParameter<url_parameter_key>	ce2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:regionArea	ce2	Regions where app users are located.	!. != =. ==	
+dimension	ym:ce2:regionCity	ce2	Cities where app users are located.	!. != =. ==	
+dimension	ym:ce2:regionCitySize	ce2	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:ce2:regionContinent	ce2	Continents where app users are located.	!. != =. ==	
+dimension	ym:ce2:regionCountry	ce2	Countries where app users are located.	!. != =. ==	
+dimension	ym:ce2:regionDistrict	ce2	Districts where app users are located.	!. != =. ==	
+dimension	ym:ce2:screenResolutionDetailed	ce2	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ce2:session	ce2		!. != =. ==	
+dimension	ym:ce2:sessionType	ce2	Sample values: foreground, background	!. != =. ==	
+dimension	ym:ce2:startOfDekaminute	ce2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:ce2:startOfHour	ce2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:ce2:startOfMinute	ce2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:ce2:startOfMonth	ce2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:ce2:startOfQuarter	ce2	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:ce2:startOfWeek	ce2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:ce2:startOfYear	ce2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:ce2:year	ce2		!. != < <= =. == > >=	
+dimension	ym:cr:ageInterval	cr	User age, interval	!. != < <= =. == > >=	
+dimension	ym:cr:appID	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:appVersion	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:appVersionDetails	cr		!. != < <= =. == > >=	
+dimension	ym:cr:application	cr		!. != < <= =. == > >=	
+dimension	ym:cr:appmetrica1pdEmailPassed	cr		!. != =. ==	
+dimension	ym:cr:appmetrica1pdPhonePassed	cr		!. != =. ==	
+dimension	ym:cr:appmetrica1pdTelegramPassed	cr		!. != =. ==	
+dimension	ym:cr:appmetricaAgeInterval	cr		!. != < <= =. == > >=	
+dimension	ym:cr:appmetricaGender	cr		!. != =. ==	
+dimension	ym:cr:appmetricaNotifications	cr		!. != =. ==	
+dimension	ym:cr:buildNumber	cr		!. != < <= =. == > >=	
+dimension	ym:cr:buildNumberDetails	cr		!. != < <= =. == > >=	
+dimension	ym:cr:clientKitVersion	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:clientKitVersionDetails	cr		!. != < <= =. == > >=	
+dimension	ym:cr:crashBinaryName	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:crashEventObj	cr		!. != =. ==	
+dimension	ym:cr:crashFileName	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:crashGroup	cr		!. != =. ==	
+dimension	ym:cr:crashGroupComment	cr		!. != =. ==	
+dimension	ym:cr:crashGroupFirstOccurrence	cr		!. != =. ==	
+dimension	ym:cr:crashGroupLastOccurrence	cr		!. != =. ==	
+dimension	ym:cr:crashGroupObj	cr		!. != =. ==	
+dimension	ym:cr:crashGroupStatus	cr		!. != =. ==	
+dimension	ym:cr:crashMethodName	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:crashReason	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:crashReasonMessage	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:crashSourceLine	cr		!. != < <= =. == > >=	
+dimension	ym:cr:customBoolAttribute<profile_attribute_id>	cr		!. != =. ==	
+dimension	ym:cr:customCounterAttribute<profile_attribute_id>	cr		!. != < <= =. == > >=	
+dimension	ym:cr:customNumberAttribute<profile_attribute_id>	cr		!. != < <= =. == > >=	
+dimension	ym:cr:customStringAttribute<profile_attribute_id>	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:date	cr		!. != < <= =. == > >=	
+dimension	ym:cr:dateTime	cr	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:cr:dayOfMonth	cr		!. != < <= =. == > >=	
+dimension	ym:cr:dayOfWeek	cr		!. != < <= =. == > >=	
+dimension	ym:cr:dekaminute	cr		!. != < <= =. == > >=	
+dimension	ym:cr:device	cr		!. != =. ==	
+dimension	ym:cr:deviceType	cr		!. != =. ==	
+dimension	ym:cr:eventEnvironmentKey	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:eventEnvironmentValue	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:gender	cr	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:cr:googleAID	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:hour	cr		!. != < <= =. == > >=	
+dimension	ym:cr:iosIFA	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:isRooted	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:locale	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:minute	cr		!. != < <= =. == > >=	
+dimension	ym:cr:mobileDeviceBranding	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:mobileDeviceModel	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:month	cr		!. != < <= =. == > >=	
+dimension	ym:cr:networkType	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:operatingSystem	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:operatingSystemInfo	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:operatingSystemVersionInfo	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:operatorDetails	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:osMajorVersionInfo	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:profileAppID	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:profileAppVersionDetails	cr		!. != < <= =. == > >=	
+dimension	ym:cr:profileBuildNumberDetails	cr		!. != < <= =. == > >=	
+dimension	ym:cr:profileCampaign	cr		!. != =. ==	
+dimension	ym:cr:profileCampaignSource	cr		!. != =. ==	
+dimension	ym:cr:profileClientKitVersionDetails	cr		!. != < <= =. == > >=	
+dimension	ym:cr:profileDeviceType	cr		!. != =. ==	
+dimension	ym:cr:profileInstallDate	cr		!. != < <= =. == > >=	
+dimension	ym:cr:profileInstallStartOfMonth	cr		!. != < <= =. == > >=	
+dimension	ym:cr:profileInstallStartOfWeek	cr		!. != < <= =. == > >=	
+dimension	ym:cr:profileIsRooted	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:profileLocale	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:profileMobileDeviceBranding	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:profileMobileDeviceModel	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:profileOperatingSystemInfo	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:profileOperatingSystemVersionInfo	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:profilePublisher	cr		!. != =. ==	
+dimension	ym:cr:profileRegionArea	cr		!. != =. ==	
+dimension	ym:cr:profileRegionCity	cr		!. != =. ==	
+dimension	ym:cr:profileRegionCountry	cr		!. != =. ==	
+dimension	ym:cr:profileScreenResolutionDetailed	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:profileUrlParamKey	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:profileUrlParameter<url_parameter_key>	cr		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:regionArea	cr	Regions where app users are located.	!. != =. ==	
+dimension	ym:cr:regionCity	cr	Cities where app users are located.	!. != =. ==	
+dimension	ym:cr:regionCitySize	cr	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:cr:regionContinent	cr	Continents where app users are located.	!. != =. ==	
+dimension	ym:cr:regionCountry	cr	Countries where app users are located.	!. != =. ==	
+dimension	ym:cr:regionDistrict	cr	Districts where app users are located.	!. != =. ==	
+dimension	ym:cr:screenResolutionDetailed	cr	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr:session	cr		!. != =. ==	
+dimension	ym:cr:sessionType	cr	Sample values: foreground, background	!. != =. ==	
+dimension	ym:cr:startOfDekaminute	cr	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:cr:startOfHour	cr	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:cr:startOfMinute	cr	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:cr:startOfMonth	cr	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:cr:startOfQuarter	cr	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:cr:startOfWeek	cr	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:cr:startOfYear	cr	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:cr:year	cr		!. != < <= =. == > >=	
+dimension	ym:cr2:ageInterval	cr2	User age, interval	!. != < <= =. == > >=	
+dimension	ym:cr2:appID	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:appVersion	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:appVersionDetails	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:application	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:appmetrica1pdEmailPassed	cr2		!. != =. ==	
+dimension	ym:cr2:appmetrica1pdPhonePassed	cr2		!. != =. ==	
+dimension	ym:cr2:appmetrica1pdTelegramPassed	cr2		!. != =. ==	
+dimension	ym:cr2:appmetricaAgeInterval	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:appmetricaGender	cr2		!. != =. ==	
+dimension	ym:cr2:appmetricaNotifications	cr2		!. != =. ==	
+dimension	ym:cr2:buildNumber	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:buildNumberDetails	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:clientKitVersion	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:clientKitVersionDetails	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:crashBinaryName	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:crashEventObj	cr2		!. != =. ==	
+dimension	ym:cr2:crashFileName	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:crashGroup	cr2		!. != =. ==	
+dimension	ym:cr2:crashGroupComment	cr2		!. != =. ==	
+dimension	ym:cr2:crashGroupFirstOccurrence	cr2		!. != =. ==	
+dimension	ym:cr2:crashGroupLastOccurrence	cr2		!. != =. ==	
+dimension	ym:cr2:crashGroupObj	cr2		!. != =. ==	
+dimension	ym:cr2:crashGroupStatus	cr2		!. != =. ==	
+dimension	ym:cr2:crashMethodName	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:crashReason	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:crashReasonMessage	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:crashSourceLine	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:customBoolAttribute<profile_attribute_id>	cr2		!. != =. ==	
+dimension	ym:cr2:customCounterAttribute<profile_attribute_id>	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:customNumberAttribute<profile_attribute_id>	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:customStringAttribute<profile_attribute_id>	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:date	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:dateTime	cr2	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:cr2:dayOfMonth	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:dayOfWeek	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:dekaminute	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:device	cr2		!. != =. ==	
+dimension	ym:cr2:deviceType	cr2		!. != =. ==	
+dimension	ym:cr2:eventEnvironmentKey	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:eventEnvironmentValue	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:gender	cr2	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:cr2:googleAID	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:hour	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:iosIFA	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:isRooted	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:locale	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:minute	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:mobileDeviceBranding	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:mobileDeviceModel	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:month	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:networkType	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:operatingSystem	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:operatingSystemInfo	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:operatingSystemVersionInfo	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:operatorDetails	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:osMajorVersionInfo	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:profileAppID	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:profileAppVersionDetails	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:profileBuildNumberDetails	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:profileCampaign	cr2		!. != =. ==	
+dimension	ym:cr2:profileCampaignSource	cr2		!. != =. ==	
+dimension	ym:cr2:profileClientKitVersionDetails	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:profileDeviceType	cr2		!. != =. ==	
+dimension	ym:cr2:profileInstallDate	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:profileInstallStartOfMonth	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:profileInstallStartOfWeek	cr2		!. != < <= =. == > >=	
+dimension	ym:cr2:profileIsRooted	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:profileLocale	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:profileMobileDeviceBranding	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:profileMobileDeviceModel	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:profileOperatingSystemInfo	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:profileOperatingSystemVersionInfo	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:profilePublisher	cr2		!. != =. ==	
+dimension	ym:cr2:profileRegionArea	cr2		!. != =. ==	
+dimension	ym:cr2:profileRegionCity	cr2		!. != =. ==	
+dimension	ym:cr2:profileRegionCountry	cr2		!. != =. ==	
+dimension	ym:cr2:profileScreenResolutionDetailed	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:profileUrlParamKey	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:profileUrlParameter<url_parameter_key>	cr2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:regionArea	cr2	Regions where app users are located.	!. != =. ==	
+dimension	ym:cr2:regionCity	cr2	Cities where app users are located.	!. != =. ==	
+dimension	ym:cr2:regionCitySize	cr2	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:cr2:regionContinent	cr2	Continents where app users are located.	!. != =. ==	
+dimension	ym:cr2:regionCountry	cr2	Countries where app users are located.	!. != =. ==	
+dimension	ym:cr2:regionDistrict	cr2	Districts where app users are located.	!. != =. ==	
+dimension	ym:cr2:screenResolutionDetailed	cr2	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:cr2:session	cr2		!. != =. ==	
+dimension	ym:cr2:sessionType	cr2	Sample values: foreground, background	!. != =. ==	
+dimension	ym:cr2:startOfDekaminute	cr2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:cr2:startOfHour	cr2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:cr2:startOfMinute	cr2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:cr2:startOfMonth	cr2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:cr2:startOfQuarter	cr2	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:cr2:startOfWeek	cr2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:cr2:startOfYear	cr2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:cr2:year	cr2		!. != < <= =. == > >=	
+dimension	ym:d:ageInterval	d	User age, interval	!. != < <= =. == > >=	
+dimension	ym:d:appID	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:appVersion	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:appVersionDetails	d		!. != < <= =. == > >=	
+dimension	ym:d:application	d		!. != < <= =. == > >=	
+dimension	ym:d:buildNumber	d		!. != < <= =. == > >=	
+dimension	ym:d:buildNumberDetails	d		!. != < <= =. == > >=	
+dimension	ym:d:clientKitVersion	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:clientKitVersionDetails	d		!. != < <= =. == > >=	
+dimension	ym:d:device	d		!. != =. ==	
+dimension	ym:d:deviceType	d		!. != =. ==	
+dimension	ym:d:gender	d	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:d:googleAID	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:iosIFA	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:isRooted	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:locale	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:mobileDeviceBranding	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:mobileDeviceModel	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:networkType	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:operatingSystem	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:operatingSystemInfo	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:operatingSystemVersionInfo	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:operatorDetails	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:osMajorVersionInfo	d		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:d:regionArea	d	Regions where app users are located.	!. != =. ==	
+dimension	ym:d:regionCity	d	Cities where app users are located.	!. != =. ==	
+dimension	ym:d:regionCitySize	d	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:d:regionContinent	d	Continents where app users are located.	!. != =. ==	
+dimension	ym:d:regionCountry	d	Countries where app users are located.	!. != =. ==	
+dimension	ym:d:regionDistrict	d	Districts where app users are located.	!. != =. ==	
+dimension	ym:d:screenResolutionDetailed	d	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ageInterval	ec	User age, interval	!. != < <= =. == > >=	
+dimension	ym:ec:appID	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:appVersion	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:appVersionDetails	ec		!. != < <= =. == > >=	
+dimension	ym:ec:application	ec		!. != < <= =. == > >=	
+dimension	ym:ec:appmetrica1pdEmailPassed	ec		!. != =. ==	
+dimension	ym:ec:appmetrica1pdPhonePassed	ec		!. != =. ==	
+dimension	ym:ec:appmetrica1pdTelegramPassed	ec		!. != =. ==	
+dimension	ym:ec:appmetricaAgeInterval	ec		!. != < <= =. == > >=	
+dimension	ym:ec:appmetricaGender	ec		!. != =. ==	
+dimension	ym:ec:appmetricaNotifications	ec		!. != =. ==	
+dimension	ym:ec:buildNumber	ec		!. != < <= =. == > >=	
+dimension	ym:ec:buildNumberDetails	ec		!. != < <= =. == > >=	
+dimension	ym:ec:clientKitVersion	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:clientKitVersionDetails	ec		!. != < <= =. == > >=	
+dimension	ym:ec:customBoolAttribute<profile_attribute_id>	ec		!. != =. ==	
+dimension	ym:ec:customCounterAttribute<profile_attribute_id>	ec		!. != < <= =. == > >=	
+dimension	ym:ec:customNumberAttribute<profile_attribute_id>	ec		!. != < <= =. == > >=	
+dimension	ym:ec:customStringAttribute<profile_attribute_id>	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:date	ec		!. != < <= =. == > >=	
+dimension	ym:ec:dateTime	ec	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:ec:dayOfMonth	ec		!. != < <= =. == > >=	
+dimension	ym:ec:dayOfWeek	ec		!. != < <= =. == > >=	
+dimension	ym:ec:dekaminute	ec		!. != < <= =. == > >=	
+dimension	ym:ec:device	ec		!. != =. ==	
+dimension	ym:ec:deviceType	ec		!. != =. ==	
+dimension	ym:ec:ecomHasPromocode	ec		!. != =. ==	
+dimension	ym:ec:ecomOrderId	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomOrderPayloadValue<param_key>	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomProductCategoryPath1	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomProductCategoryPath10	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomProductCategoryPath2	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomProductCategoryPath3	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomProductCategoryPath4	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomProductCategoryPath5	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomProductCategoryPath6	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomProductCategoryPath7	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomProductCategoryPath8	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomProductCategoryPath9	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomProductName	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomProductPayloadValue<param_key>	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomProductSku	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomPromocode	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomReferrerId	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomReferrerType	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomScreenName	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomScreenPayloadValue<param_key>	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:ecomScreenSearchQuery	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:gender	ec	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:ec:googleAID	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:hour	ec		!. != < <= =. == > >=	
+dimension	ym:ec:iosIFA	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:isRooted	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:locale	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:minute	ec		!. != < <= =. == > >=	
+dimension	ym:ec:mobileDeviceBranding	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:mobileDeviceModel	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:month	ec		!. != < <= =. == > >=	
+dimension	ym:ec:networkType	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:operatingSystem	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:operatingSystemInfo	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:operatingSystemVersionInfo	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:operatorDetails	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:osMajorVersionInfo	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:profileAppID	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:profileAppVersionDetails	ec		!. != < <= =. == > >=	
+dimension	ym:ec:profileBuildNumberDetails	ec		!. != < <= =. == > >=	
+dimension	ym:ec:profileCampaign	ec		!. != =. ==	
+dimension	ym:ec:profileCampaignSource	ec		!. != =. ==	
+dimension	ym:ec:profileClientKitVersionDetails	ec		!. != < <= =. == > >=	
+dimension	ym:ec:profileDeviceType	ec		!. != =. ==	
+dimension	ym:ec:profileInstallDate	ec		!. != < <= =. == > >=	
+dimension	ym:ec:profileInstallStartOfMonth	ec		!. != < <= =. == > >=	
+dimension	ym:ec:profileInstallStartOfWeek	ec		!. != < <= =. == > >=	
+dimension	ym:ec:profileIsRooted	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:profileLocale	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:profileMobileDeviceBranding	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:profileMobileDeviceModel	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:profileOperatingSystemInfo	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:profileOperatingSystemVersionInfo	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:profilePublisher	ec		!. != =. ==	
+dimension	ym:ec:profileRegionArea	ec		!. != =. ==	
+dimension	ym:ec:profileRegionCity	ec		!. != =. ==	
+dimension	ym:ec:profileRegionCountry	ec		!. != =. ==	
+dimension	ym:ec:profileScreenResolutionDetailed	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:profileUrlParamKey	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:profileUrlParameter<url_parameter_key>	ec		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:regionArea	ec	Regions where app users are located.	!. != =. ==	
+dimension	ym:ec:regionCity	ec	Cities where app users are located.	!. != =. ==	
+dimension	ym:ec:regionCitySize	ec	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:ec:regionContinent	ec	Continents where app users are located.	!. != =. ==	
+dimension	ym:ec:regionCountry	ec	Countries where app users are located.	!. != =. ==	
+dimension	ym:ec:regionDistrict	ec	Districts where app users are located.	!. != =. ==	
+dimension	ym:ec:screenResolutionDetailed	ec	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec:session	ec		!. != =. ==	
+dimension	ym:ec:sessionType	ec	Sample values: foreground, background	!. != =. ==	
+dimension	ym:ec:startOfDekaminute	ec	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:ec:startOfHour	ec	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:ec:startOfMinute	ec	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:ec:startOfMonth	ec	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:ec:startOfQuarter	ec	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:ec:startOfWeek	ec	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:ec:startOfYear	ec	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:ec:year	ec		!. != < <= =. == > >=	
+dimension	ym:ec2:ageInterval	ec2	User age, interval	!. != < <= =. == > >=	
+dimension	ym:ec2:appID	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:appVersion	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:appVersionDetails	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:application	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:appmetrica1pdEmailPassed	ec2		!. != =. ==	
+dimension	ym:ec2:appmetrica1pdPhonePassed	ec2		!. != =. ==	
+dimension	ym:ec2:appmetrica1pdTelegramPassed	ec2		!. != =. ==	
+dimension	ym:ec2:appmetricaAgeInterval	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:appmetricaGender	ec2		!. != =. ==	
+dimension	ym:ec2:appmetricaNotifications	ec2		!. != =. ==	
+dimension	ym:ec2:buildNumber	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:buildNumberDetails	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:clientKitVersion	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:clientKitVersionDetails	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:customBoolAttribute<profile_attribute_id>	ec2		!. != =. ==	
+dimension	ym:ec2:customCounterAttribute<profile_attribute_id>	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:customNumberAttribute<profile_attribute_id>	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:customStringAttribute<profile_attribute_id>	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:date	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:dateTime	ec2	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:ec2:dayOfMonth	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:dayOfWeek	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:dekaminute	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:device	ec2		!. != =. ==	
+dimension	ym:ec2:deviceType	ec2		!. != =. ==	
+dimension	ym:ec2:ecomHasPromocode	ec2		!. != =. ==	
+dimension	ym:ec2:ecomOrderId	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomOrderPayloadValue<param_key>	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomProductCategoryPath1	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomProductCategoryPath10	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomProductCategoryPath2	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomProductCategoryPath3	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomProductCategoryPath4	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomProductCategoryPath5	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomProductCategoryPath6	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomProductCategoryPath7	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomProductCategoryPath8	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomProductCategoryPath9	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomProductName	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomProductPayloadValue<param_key>	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomProductSku	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomPromocode	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomReferrerId	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomReferrerType	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomScreenName	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomScreenPayloadValue<param_key>	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:ecomScreenSearchQuery	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:gender	ec2	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:ec2:googleAID	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:hour	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:iosIFA	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:isRooted	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:locale	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:minute	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:mobileDeviceBranding	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:mobileDeviceModel	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:month	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:networkType	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:operatingSystem	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:operatingSystemInfo	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:operatingSystemVersionInfo	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:operatorDetails	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:osMajorVersionInfo	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:profileAppID	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:profileAppVersionDetails	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:profileBuildNumberDetails	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:profileCampaign	ec2		!. != =. ==	
+dimension	ym:ec2:profileCampaignSource	ec2		!. != =. ==	
+dimension	ym:ec2:profileClientKitVersionDetails	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:profileDeviceType	ec2		!. != =. ==	
+dimension	ym:ec2:profileInstallDate	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:profileInstallStartOfMonth	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:profileInstallStartOfWeek	ec2		!. != < <= =. == > >=	
+dimension	ym:ec2:profileIsRooted	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:profileLocale	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:profileMobileDeviceBranding	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:profileMobileDeviceModel	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:profileOperatingSystemInfo	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:profileOperatingSystemVersionInfo	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:profilePublisher	ec2		!. != =. ==	
+dimension	ym:ec2:profileRegionArea	ec2		!. != =. ==	
+dimension	ym:ec2:profileRegionCity	ec2		!. != =. ==	
+dimension	ym:ec2:profileRegionCountry	ec2		!. != =. ==	
+dimension	ym:ec2:profileScreenResolutionDetailed	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:profileUrlParamKey	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:profileUrlParameter<url_parameter_key>	ec2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:regionArea	ec2	Regions where app users are located.	!. != =. ==	
+dimension	ym:ec2:regionCity	ec2	Cities where app users are located.	!. != =. ==	
+dimension	ym:ec2:regionCitySize	ec2	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:ec2:regionContinent	ec2	Continents where app users are located.	!. != =. ==	
+dimension	ym:ec2:regionCountry	ec2	Countries where app users are located.	!. != =. ==	
+dimension	ym:ec2:regionDistrict	ec2	Districts where app users are located.	!. != =. ==	
+dimension	ym:ec2:screenResolutionDetailed	ec2	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ec2:session	ec2		!. != =. ==	
+dimension	ym:ec2:sessionType	ec2	Sample values: foreground, background	!. != =. ==	
+dimension	ym:ec2:startOfDekaminute	ec2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:ec2:startOfHour	ec2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:ec2:startOfMinute	ec2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:ec2:startOfMonth	ec2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:ec2:startOfQuarter	ec2	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:ec2:startOfWeek	ec2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:ec2:startOfYear	ec2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:ec2:year	ec2		!. != < <= =. == > >=	
+dimension	ym:er:ageInterval	er	User age, interval	!. != < <= =. == > >=	
+dimension	ym:er:appID	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:appVersion	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:appVersionDetails	er		!. != < <= =. == > >=	
+dimension	ym:er:application	er		!. != < <= =. == > >=	
+dimension	ym:er:appmetrica1pdEmailPassed	er		!. != =. ==	
+dimension	ym:er:appmetrica1pdPhonePassed	er		!. != =. ==	
+dimension	ym:er:appmetrica1pdTelegramPassed	er		!. != =. ==	
+dimension	ym:er:appmetricaAgeInterval	er		!. != < <= =. == > >=	
+dimension	ym:er:appmetricaGender	er		!. != =. ==	
+dimension	ym:er:appmetricaNotifications	er		!. != =. ==	
+dimension	ym:er:buildNumber	er		!. != < <= =. == > >=	
+dimension	ym:er:buildNumberDetails	er		!. != < <= =. == > >=	
+dimension	ym:er:clientKitVersion	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:clientKitVersionDetails	er		!. != < <= =. == > >=	
+dimension	ym:er:customBoolAttribute<profile_attribute_id>	er		!. != =. ==	
+dimension	ym:er:customCounterAttribute<profile_attribute_id>	er		!. != < <= =. == > >=	
+dimension	ym:er:customNumberAttribute<profile_attribute_id>	er		!. != < <= =. == > >=	
+dimension	ym:er:customStringAttribute<profile_attribute_id>	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:date	er		!. != < <= =. == > >=	
+dimension	ym:er:dateTime	er	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:er:dayOfMonth	er		!. != < <= =. == > >=	
+dimension	ym:er:dayOfWeek	er		!. != < <= =. == > >=	
+dimension	ym:er:dekaminute	er		!. != < <= =. == > >=	
+dimension	ym:er:device	er		!. != =. ==	
+dimension	ym:er:deviceType	er		!. != =. ==	
+dimension	ym:er:errorBinaryName	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:errorEventObj	er		!. != =. ==	
+dimension	ym:er:errorFileName	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:errorGroup	er		!. != =. ==	
+dimension	ym:er:errorGroupComment	er		!. != =. ==	
+dimension	ym:er:errorGroupFirstOccurrence	er		!. != =. ==	
+dimension	ym:er:errorGroupLastOccurrence	er		!. != =. ==	
+dimension	ym:er:errorGroupObj	er		!. != =. ==	
+dimension	ym:er:errorGroupStatus	er		!. != =. ==	
+dimension	ym:er:errorMessage	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:errorMethodName	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:errorSourceLine	er		!. != < <= =. == > >=	
+dimension	ym:er:eventEnvironmentKey	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:eventEnvironmentValue	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:gender	er	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:er:googleAID	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:hour	er		!. != < <= =. == > >=	
+dimension	ym:er:iosIFA	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:isRooted	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:locale	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:minute	er		!. != < <= =. == > >=	
+dimension	ym:er:mobileDeviceBranding	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:mobileDeviceModel	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:month	er		!. != < <= =. == > >=	
+dimension	ym:er:networkType	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:operatingSystem	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:operatingSystemInfo	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:operatingSystemVersionInfo	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:operatorDetails	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:osMajorVersionInfo	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:profileAppID	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:profileAppVersionDetails	er		!. != < <= =. == > >=	
+dimension	ym:er:profileBuildNumberDetails	er		!. != < <= =. == > >=	
+dimension	ym:er:profileCampaign	er		!. != =. ==	
+dimension	ym:er:profileCampaignSource	er		!. != =. ==	
+dimension	ym:er:profileClientKitVersionDetails	er		!. != < <= =. == > >=	
+dimension	ym:er:profileDeviceType	er		!. != =. ==	
+dimension	ym:er:profileInstallDate	er		!. != < <= =. == > >=	
+dimension	ym:er:profileInstallStartOfMonth	er		!. != < <= =. == > >=	
+dimension	ym:er:profileInstallStartOfWeek	er		!. != < <= =. == > >=	
+dimension	ym:er:profileIsRooted	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:profileLocale	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:profileMobileDeviceBranding	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:profileMobileDeviceModel	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:profileOperatingSystemInfo	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:profileOperatingSystemVersionInfo	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:profilePublisher	er		!. != =. ==	
+dimension	ym:er:profileRegionArea	er		!. != =. ==	
+dimension	ym:er:profileRegionCity	er		!. != =. ==	
+dimension	ym:er:profileRegionCountry	er		!. != =. ==	
+dimension	ym:er:profileScreenResolutionDetailed	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:profileUrlParamKey	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:profileUrlParameter<url_parameter_key>	er		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:regionArea	er	Regions where app users are located.	!. != =. ==	
+dimension	ym:er:regionCity	er	Cities where app users are located.	!. != =. ==	
+dimension	ym:er:regionCitySize	er	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:er:regionContinent	er	Continents where app users are located.	!. != =. ==	
+dimension	ym:er:regionCountry	er	Countries where app users are located.	!. != =. ==	
+dimension	ym:er:regionDistrict	er	Districts where app users are located.	!. != =. ==	
+dimension	ym:er:screenResolutionDetailed	er	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er:session	er		!. != =. ==	
+dimension	ym:er:sessionType	er	Sample values: foreground, background	!. != =. ==	
+dimension	ym:er:startOfDekaminute	er	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:er:startOfHour	er	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:er:startOfMinute	er	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:er:startOfMonth	er	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:er:startOfQuarter	er	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:er:startOfWeek	er	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:er:startOfYear	er	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:er:year	er		!. != < <= =. == > >=	
+dimension	ym:er2:ageInterval	er2	User age, interval	!. != < <= =. == > >=	
+dimension	ym:er2:appID	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:appVersion	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:appVersionDetails	er2		!. != < <= =. == > >=	
+dimension	ym:er2:application	er2		!. != < <= =. == > >=	
+dimension	ym:er2:appmetrica1pdEmailPassed	er2		!. != =. ==	
+dimension	ym:er2:appmetrica1pdPhonePassed	er2		!. != =. ==	
+dimension	ym:er2:appmetrica1pdTelegramPassed	er2		!. != =. ==	
+dimension	ym:er2:appmetricaAgeInterval	er2		!. != < <= =. == > >=	
+dimension	ym:er2:appmetricaGender	er2		!. != =. ==	
+dimension	ym:er2:appmetricaNotifications	er2		!. != =. ==	
+dimension	ym:er2:buildNumber	er2		!. != < <= =. == > >=	
+dimension	ym:er2:buildNumberDetails	er2		!. != < <= =. == > >=	
+dimension	ym:er2:clientKitVersion	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:clientKitVersionDetails	er2		!. != < <= =. == > >=	
+dimension	ym:er2:customBoolAttribute<profile_attribute_id>	er2		!. != =. ==	
+dimension	ym:er2:customCounterAttribute<profile_attribute_id>	er2		!. != < <= =. == > >=	
+dimension	ym:er2:customNumberAttribute<profile_attribute_id>	er2		!. != < <= =. == > >=	
+dimension	ym:er2:customStringAttribute<profile_attribute_id>	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:date	er2		!. != < <= =. == > >=	
+dimension	ym:er2:dateTime	er2	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:er2:dayOfMonth	er2		!. != < <= =. == > >=	
+dimension	ym:er2:dayOfWeek	er2		!. != < <= =. == > >=	
+dimension	ym:er2:dekaminute	er2		!. != < <= =. == > >=	
+dimension	ym:er2:device	er2		!. != =. ==	
+dimension	ym:er2:deviceType	er2		!. != =. ==	
+dimension	ym:er2:errorBinaryName	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:errorEventObj	er2		!. != =. ==	
+dimension	ym:er2:errorFileName	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:errorGroup	er2		!. != =. ==	
+dimension	ym:er2:errorGroupComment	er2		!. != =. ==	
+dimension	ym:er2:errorGroupFirstOccurrence	er2		!. != =. ==	
+dimension	ym:er2:errorGroupLastOccurrence	er2		!. != =. ==	
+dimension	ym:er2:errorGroupObj	er2		!. != =. ==	
+dimension	ym:er2:errorGroupStatus	er2		!. != =. ==	
+dimension	ym:er2:errorMessage	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:errorMethodName	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:errorSourceLine	er2		!. != < <= =. == > >=	
+dimension	ym:er2:eventEnvironmentKey	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:eventEnvironmentValue	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:gender	er2	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:er2:googleAID	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:hour	er2		!. != < <= =. == > >=	
+dimension	ym:er2:iosIFA	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:isRooted	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:locale	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:minute	er2		!. != < <= =. == > >=	
+dimension	ym:er2:mobileDeviceBranding	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:mobileDeviceModel	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:month	er2		!. != < <= =. == > >=	
+dimension	ym:er2:networkType	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:operatingSystem	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:operatingSystemInfo	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:operatingSystemVersionInfo	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:operatorDetails	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:osMajorVersionInfo	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:profileAppID	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:profileAppVersionDetails	er2		!. != < <= =. == > >=	
+dimension	ym:er2:profileBuildNumberDetails	er2		!. != < <= =. == > >=	
+dimension	ym:er2:profileCampaign	er2		!. != =. ==	
+dimension	ym:er2:profileCampaignSource	er2		!. != =. ==	
+dimension	ym:er2:profileClientKitVersionDetails	er2		!. != < <= =. == > >=	
+dimension	ym:er2:profileDeviceType	er2		!. != =. ==	
+dimension	ym:er2:profileInstallDate	er2		!. != < <= =. == > >=	
+dimension	ym:er2:profileInstallStartOfMonth	er2		!. != < <= =. == > >=	
+dimension	ym:er2:profileInstallStartOfWeek	er2		!. != < <= =. == > >=	
+dimension	ym:er2:profileIsRooted	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:profileLocale	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:profileMobileDeviceBranding	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:profileMobileDeviceModel	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:profileOperatingSystemInfo	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:profileOperatingSystemVersionInfo	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:profilePublisher	er2		!. != =. ==	
+dimension	ym:er2:profileRegionArea	er2		!. != =. ==	
+dimension	ym:er2:profileRegionCity	er2		!. != =. ==	
+dimension	ym:er2:profileRegionCountry	er2		!. != =. ==	
+dimension	ym:er2:profileScreenResolutionDetailed	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:profileUrlParamKey	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:profileUrlParameter<url_parameter_key>	er2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:regionArea	er2	Regions where app users are located.	!. != =. ==	
+dimension	ym:er2:regionCity	er2	Cities where app users are located.	!. != =. ==	
+dimension	ym:er2:regionCitySize	er2	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:er2:regionContinent	er2	Continents where app users are located.	!. != =. ==	
+dimension	ym:er2:regionCountry	er2	Countries where app users are located.	!. != =. ==	
+dimension	ym:er2:regionDistrict	er2	Districts where app users are located.	!. != =. ==	
+dimension	ym:er2:screenResolutionDetailed	er2	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:er2:session	er2		!. != =. ==	
+dimension	ym:er2:sessionType	er2	Sample values: foreground, background	!. != =. ==	
+dimension	ym:er2:startOfDekaminute	er2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:er2:startOfHour	er2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:er2:startOfMinute	er2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:er2:startOfMonth	er2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:er2:startOfQuarter	er2	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:er2:startOfWeek	er2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:er2:startOfYear	er2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:er2:year	er2		!. != < <= =. == > >=	
+dimension	ym:ge:ageInterval	ge	User age, interval	!. != < <= =. == > >=	
+dimension	ym:ge:appID	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:appVersion	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:appVersionDetails	ge		!. != < <= =. == > >=	
+dimension	ym:ge:application	ge		!. != < <= =. == > >=	
+dimension	ym:ge:appmetrica1pdEmailPassed	ge		!. != =. ==	
+dimension	ym:ge:appmetrica1pdPhonePassed	ge		!. != =. ==	
+dimension	ym:ge:appmetrica1pdTelegramPassed	ge		!. != =. ==	
+dimension	ym:ge:appmetricaAgeInterval	ge		!. != < <= =. == > >=	
+dimension	ym:ge:appmetricaGender	ge		!. != =. ==	
+dimension	ym:ge:appmetricaNotifications	ge		!. != =. ==	
+dimension	ym:ge:buildNumber	ge		!. != < <= =. == > >=	
+dimension	ym:ge:buildNumberDetails	ge		!. != < <= =. == > >=	
+dimension	ym:ge:clientKitVersion	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:clientKitVersionDetails	ge		!. != < <= =. == > >=	
+dimension	ym:ge:customBoolAttribute<profile_attribute_id>	ge		!. != =. ==	
+dimension	ym:ge:customCounterAttribute<profile_attribute_id>	ge		!. != < <= =. == > >=	
+dimension	ym:ge:customNumberAttribute<profile_attribute_id>	ge		!. != < <= =. == > >=	
+dimension	ym:ge:customStringAttribute<profile_attribute_id>	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:date	ge		!. != < <= =. == > >=	
+dimension	ym:ge:dateTime	ge	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:ge:dayOfMonth	ge		!. != < <= =. == > >=	
+dimension	ym:ge:dayOfWeek	ge		!. != < <= =. == > >=	
+dimension	ym:ge:dekaminute	ge		!. != < <= =. == > >=	
+dimension	ym:ge:device	ge		!. != =. ==	
+dimension	ym:ge:deviceType	ge		!. != =. ==	
+dimension	ym:ge:gender	ge	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:ge:googleAID	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:hour	ge		!. != < <= =. == > >=	
+dimension	ym:ge:iosIFA	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:isRooted	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:locale	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:minute	ge		!. != < <= =. == > >=	
+dimension	ym:ge:mobileDeviceBranding	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:mobileDeviceModel	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:month	ge		!. != < <= =. == > >=	
+dimension	ym:ge:networkType	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:operatingSystem	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:operatingSystemInfo	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:operatingSystemVersionInfo	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:operatorDetails	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:osMajorVersionInfo	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:profileAppID	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:profileAppVersionDetails	ge		!. != < <= =. == > >=	
+dimension	ym:ge:profileBuildNumberDetails	ge		!. != < <= =. == > >=	
+dimension	ym:ge:profileCampaign	ge		!. != =. ==	
+dimension	ym:ge:profileCampaignSource	ge		!. != =. ==	
+dimension	ym:ge:profileClientKitVersionDetails	ge		!. != < <= =. == > >=	
+dimension	ym:ge:profileDeviceType	ge		!. != =. ==	
+dimension	ym:ge:profileInstallDate	ge		!. != < <= =. == > >=	
+dimension	ym:ge:profileInstallStartOfMonth	ge		!. != < <= =. == > >=	
+dimension	ym:ge:profileInstallStartOfWeek	ge		!. != < <= =. == > >=	
+dimension	ym:ge:profileIsRooted	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:profileLocale	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:profileMobileDeviceBranding	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:profileMobileDeviceModel	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:profileOperatingSystemInfo	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:profileOperatingSystemVersionInfo	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:profilePublisher	ge		!. != =. ==	
+dimension	ym:ge:profileRegionArea	ge		!. != =. ==	
+dimension	ym:ge:profileRegionCity	ge		!. != =. ==	
+dimension	ym:ge:profileRegionCountry	ge		!. != =. ==	
+dimension	ym:ge:profileScreenResolutionDetailed	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:profileUrlParamKey	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:profileUrlParameter<url_parameter_key>	ge		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:regionArea	ge	Regions where app users are located.	!. != =. ==	
+dimension	ym:ge:regionCity	ge	Cities where app users are located.	!. != =. ==	
+dimension	ym:ge:regionCitySize	ge	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:ge:regionContinent	ge	Continents where app users are located.	!. != =. ==	
+dimension	ym:ge:regionCountry	ge	Countries where app users are located.	!. != =. ==	
+dimension	ym:ge:regionDistrict	ge	Districts where app users are located.	!. != =. ==	
+dimension	ym:ge:screenResolutionDetailed	ge	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ge:session	ge		!. != =. ==	
+dimension	ym:ge:sessionType	ge	Sample values: foreground, background	!. != =. ==	
+dimension	ym:ge:startOfDekaminute	ge	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:ge:startOfHour	ge	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:ge:startOfMinute	ge	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:ge:startOfMonth	ge	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:ge:startOfQuarter	ge	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:ge:startOfWeek	ge	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:ge:startOfYear	ge	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:ge:year	ge		!. != < <= =. == > >=	
+dimension	ym:i:ageInterval	i	User age, interval	!. != < <= =. == > >=	
+dimension	ym:i:appID	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:appInstaller	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:appVersion	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:appVersionDetails	i		!. != < <= =. == > >=	
+dimension	ym:i:application	i		!. != < <= =. == > >=	
+dimension	ym:i:appmetrica1pdEmailPassed	i		!. != =. ==	
+dimension	ym:i:appmetrica1pdPhonePassed	i		!. != =. ==	
+dimension	ym:i:appmetrica1pdTelegramPassed	i		!. != =. ==	
+dimension	ym:i:appmetricaAgeInterval	i		!. != < <= =. == > >=	
+dimension	ym:i:appmetricaGender	i		!. != =. ==	
+dimension	ym:i:appmetricaNotifications	i		!. != =. ==	
+dimension	ym:i:buildNumber	i		!. != < <= =. == > >=	
+dimension	ym:i:buildNumberDetails	i		!. != < <= =. == > >=	
+dimension	ym:i:campaign	i		!. != =. ==	
+dimension	ym:i:campaignSource	i		!. != =. ==	
+dimension	ym:i:clientKitVersion	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:clientKitVersionDetails	i		!. != < <= =. == > >=	
+dimension	ym:i:customBoolAttribute<profile_attribute_id>	i		!. != =. ==	
+dimension	ym:i:customCounterAttribute<profile_attribute_id>	i		!. != < <= =. == > >=	
+dimension	ym:i:customNumberAttribute<profile_attribute_id>	i		!. != < <= =. == > >=	
+dimension	ym:i:customStringAttribute<profile_attribute_id>	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:date	i		!. != < <= =. == > >=	
+dimension	ym:i:dateTime	i	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:i:dayOfMonth	i		!. != < <= =. == > >=	
+dimension	ym:i:dayOfWeek	i		!. != < <= =. == > >=	
+dimension	ym:i:dekaminute	i		!. != < <= =. == > >=	
+dimension	ym:i:device	i		!. != =. ==	
+dimension	ym:i:deviceType	i		!. != =. ==	
+dimension	ym:i:fingerprintMethod	i		!. != =. ==	
+dimension	ym:i:fraudReason	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:fraudReasonDescription	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:fraudStatus	i		!. != < <= =. == > >=	
+dimension	ym:i:gender	i	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:i:googleAID	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:hour	i		!. != < <= =. == > >=	
+dimension	ym:i:installSourceType	i		!. != =. ==	
+dimension	ym:i:installType	i		!. != =. ==	
+dimension	ym:i:iosIFA	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:isRooted	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:locale	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:minute	i		!. != < <= =. == > >=	
+dimension	ym:i:mobileDeviceBranding	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:mobileDeviceModel	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:month	i		!. != < <= =. == > >=	
+dimension	ym:i:networkType	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:operatingSystem	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:operatingSystemInfo	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:operatingSystemVersionInfo	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:operatorDetails	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:osMajorVersionInfo	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:profileAppID	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:profileAppVersionDetails	i		!. != < <= =. == > >=	
+dimension	ym:i:profileBuildNumberDetails	i		!. != < <= =. == > >=	
+dimension	ym:i:profileCampaign	i		!. != =. ==	
+dimension	ym:i:profileCampaignSource	i		!. != =. ==	
+dimension	ym:i:profileClientKitVersionDetails	i		!. != < <= =. == > >=	
+dimension	ym:i:profileDeviceType	i		!. != =. ==	
+dimension	ym:i:profileInstallDate	i		!. != < <= =. == > >=	
+dimension	ym:i:profileInstallStartOfMonth	i		!. != < <= =. == > >=	
+dimension	ym:i:profileInstallStartOfWeek	i		!. != < <= =. == > >=	
+dimension	ym:i:profileIsRooted	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:profileLocale	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:profileMobileDeviceBranding	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:profileMobileDeviceModel	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:profileOperatingSystemInfo	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:profileOperatingSystemVersionInfo	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:profilePublisher	i		!. != =. ==	
+dimension	ym:i:profileRegionArea	i		!. != =. ==	
+dimension	ym:i:profileRegionCity	i		!. != =. ==	
+dimension	ym:i:profileRegionCountry	i		!. != =. ==	
+dimension	ym:i:profileScreenResolutionDetailed	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:profileUrlParamKey	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:profileUrlParameter<url_parameter_key>	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:publisher	i		!. != =. ==	
+dimension	ym:i:regionArea	i	Regions where app users are located.	!. != =. ==	
+dimension	ym:i:regionCity	i	Cities where app users are located.	!. != =. ==	
+dimension	ym:i:regionCitySize	i	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:i:regionContinent	i	Continents where app users are located.	!. != =. ==	
+dimension	ym:i:regionCountry	i	Countries where app users are located.	!. != =. ==	
+dimension	ym:i:regionDistrict	i	Districts where app users are located.	!. != =. ==	
+dimension	ym:i:screenResolutionDetailed	i	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:startOfDekaminute	i	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:i:startOfHour	i	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:i:startOfMinute	i	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:i:startOfMonth	i	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:i:startOfQuarter	i	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:i:startOfWeek	i	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:i:startOfYear	i	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:i:urlParamKey	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:urlParamValue	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:urlParameter<url_parameter_key>	i		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:i:year	i		!. != < <= =. == > >=	
+dimension	ym:o:ageInterval	o	User age, interval	!. != < <= =. == > >=	
+dimension	ym:o:appID	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:appVersion	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:appVersionDetails	o		!. != < <= =. == > >=	
+dimension	ym:o:application	o		!. != < <= =. == > >=	
+dimension	ym:o:appmetrica1pdEmailPassed	o		!. != =. ==	
+dimension	ym:o:appmetrica1pdPhonePassed	o		!. != =. ==	
+dimension	ym:o:appmetrica1pdTelegramPassed	o		!. != =. ==	
+dimension	ym:o:appmetricaAgeInterval	o		!. != < <= =. == > >=	
+dimension	ym:o:appmetricaGender	o		!. != =. ==	
+dimension	ym:o:appmetricaNotifications	o		!. != =. ==	
+dimension	ym:o:buildNumber	o		!. != < <= =. == > >=	
+dimension	ym:o:buildNumberDetails	o		!. != < <= =. == > >=	
+dimension	ym:o:campaign	o		!. != =. ==	
+dimension	ym:o:clientKitVersion	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:clientKitVersionDetails	o		!. != < <= =. == > >=	
+dimension	ym:o:customBoolAttribute<profile_attribute_id>	o		!. != =. ==	
+dimension	ym:o:customCounterAttribute<profile_attribute_id>	o		!. != < <= =. == > >=	
+dimension	ym:o:customNumberAttribute<profile_attribute_id>	o		!. != < <= =. == > >=	
+dimension	ym:o:customStringAttribute<profile_attribute_id>	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:date	o		!. != < <= =. == > >=	
+dimension	ym:o:dateTime	o	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:o:dayOfMonth	o		!. != < <= =. == > >=	
+dimension	ym:o:dayOfWeek	o		!. != < <= =. == > >=	
+dimension	ym:o:dekaminute	o		!. != < <= =. == > >=	
+dimension	ym:o:device	o		!. != =. ==	
+dimension	ym:o:deviceType	o		!. != =. ==	
+dimension	ym:o:gender	o	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:o:googleAID	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:hour	o		!. != < <= =. == > >=	
+dimension	ym:o:iosIFA	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:isRooted	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:locale	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:minute	o		!. != < <= =. == > >=	
+dimension	ym:o:mobileDeviceBranding	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:mobileDeviceModel	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:month	o		!. != < <= =. == > >=	
+dimension	ym:o:networkType	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:operatingSystem	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:operatingSystemInfo	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:operatingSystemVersionInfo	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:operatorDetails	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:osMajorVersionInfo	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:profileAppID	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:profileAppVersionDetails	o		!. != < <= =. == > >=	
+dimension	ym:o:profileBuildNumberDetails	o		!. != < <= =. == > >=	
+dimension	ym:o:profileCampaign	o		!. != =. ==	
+dimension	ym:o:profileCampaignSource	o		!. != =. ==	
+dimension	ym:o:profileClientKitVersionDetails	o		!. != < <= =. == > >=	
+dimension	ym:o:profileDeviceType	o		!. != =. ==	
+dimension	ym:o:profileInstallDate	o		!. != < <= =. == > >=	
+dimension	ym:o:profileInstallStartOfMonth	o		!. != < <= =. == > >=	
+dimension	ym:o:profileInstallStartOfWeek	o		!. != < <= =. == > >=	
+dimension	ym:o:profileIsRooted	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:profileLocale	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:profileMobileDeviceBranding	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:profileMobileDeviceModel	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:profileOperatingSystemInfo	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:profileOperatingSystemVersionInfo	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:profilePublisher	o		!. != =. ==	
+dimension	ym:o:profileRegionArea	o		!. != =. ==	
+dimension	ym:o:profileRegionCity	o		!. != =. ==	
+dimension	ym:o:profileRegionCountry	o		!. != =. ==	
+dimension	ym:o:profileScreenResolutionDetailed	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:profileUrlParamKey	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:profileUrlParameter<url_parameter_key>	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:publisher	o		!. != =. ==	
+dimension	ym:o:regionArea	o	Regions where app users are located.	!. != =. ==	
+dimension	ym:o:regionCity	o	Cities where app users are located.	!. != =. ==	
+dimension	ym:o:regionCitySize	o	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:o:regionContinent	o	Continents where app users are located.	!. != =. ==	
+dimension	ym:o:regionCountry	o	Countries where app users are located.	!. != =. ==	
+dimension	ym:o:regionDistrict	o	Districts where app users are located.	!. != =. ==	
+dimension	ym:o:screenResolutionDetailed	o	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:session	o		!. != =. ==	
+dimension	ym:o:sessionType	o	Sample values: foreground, background	!. != =. ==	
+dimension	ym:o:startOfDekaminute	o	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:o:startOfHour	o	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:o:startOfMinute	o	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:o:startOfMonth	o	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:o:startOfQuarter	o	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:o:startOfWeek	o	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:o:startOfYear	o	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:o:urlParamKey	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:urlParamValue	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:urlParameter<url_parameter_key>	o		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:o:year	o		!. != < <= =. == > >=	
+dimension	ym:p:ageInterval	p	User age, interval	!. != < <= =. == > >=	
+dimension	ym:p:appID	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:appVersion	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:appVersionDetails	p		!. != < <= =. == > >=	
+dimension	ym:p:application	p		!. != < <= =. == > >=	
+dimension	ym:p:buildNumber	p		!. != < <= =. == > >=	
+dimension	ym:p:buildNumberDetails	p		!. != < <= =. == > >=	
+dimension	ym:p:clientKitVersion	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:clientKitVersionDetails	p		!. != < <= =. == > >=	
+dimension	ym:p:customBoolAttribute<profile_attribute_id>	p		!. != =. ==	
+dimension	ym:p:customCounterAttribute<profile_attribute_id>	p		!. != < <= =. == > >=	
+dimension	ym:p:customNumberAttribute<profile_attribute_id>	p		!. != < <= =. == > >=	
+dimension	ym:p:customStringAttribute<profile_attribute_id>	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:device	p		!. != =. ==	
+dimension	ym:p:deviceType	p		!. != =. ==	
+dimension	ym:p:gender	p	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:p:googleAID	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:iosIFA	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:isRooted	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:locale	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:mobileDeviceBranding	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:mobileDeviceModel	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:networkType	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:operatingSystem	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:operatingSystemInfo	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:operatingSystemVersionInfo	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:operatorDetails	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:osMajorVersionInfo	p		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:p:regionArea	p	Regions where app users are located.	!. != =. ==	
+dimension	ym:p:regionCity	p	Cities where app users are located.	!. != =. ==	
+dimension	ym:p:regionCitySize	p	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:p:regionContinent	p	Continents where app users are located.	!. != =. ==	
+dimension	ym:p:regionCountry	p	Countries where app users are located.	!. != =. ==	
+dimension	ym:p:regionDistrict	p	Districts where app users are located.	!. != =. ==	
+dimension	ym:p:screenResolutionDetailed	p	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:ageInterval	pc	User age, interval	!. != < <= =. == > >=	
+dimension	ym:pc:appID	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:appVersion	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:appVersionDetails	pc		!. != < <= =. == > >=	
+dimension	ym:pc:application	pc		!. != < <= =. == > >=	
+dimension	ym:pc:appmetrica1pdEmailPassed	pc		!. != =. ==	
+dimension	ym:pc:appmetrica1pdPhonePassed	pc		!. != =. ==	
+dimension	ym:pc:appmetrica1pdTelegramPassed	pc		!. != =. ==	
+dimension	ym:pc:appmetricaAgeInterval	pc		!. != < <= =. == > >=	
+dimension	ym:pc:appmetricaGender	pc		!. != =. ==	
+dimension	ym:pc:appmetricaNotifications	pc		!. != =. ==	
+dimension	ym:pc:buildNumber	pc		!. != < <= =. == > >=	
+dimension	ym:pc:buildNumberDetails	pc		!. != < <= =. == > >=	
+dimension	ym:pc:campaignInfo	pc		!. != =. ==	
+dimension	ym:pc:campaignInfoType	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:clientKitVersion	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:clientKitVersionDetails	pc		!. != < <= =. == > >=	
+dimension	ym:pc:customBoolAttribute<profile_attribute_id>	pc		!. != =. ==	
+dimension	ym:pc:customCounterAttribute<profile_attribute_id>	pc		!. != < <= =. == > >=	
+dimension	ym:pc:customNumberAttribute<profile_attribute_id>	pc		!. != < <= =. == > >=	
+dimension	ym:pc:customStringAttribute<profile_attribute_id>	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:date	pc		!. != < <= =. == > >=	
+dimension	ym:pc:dateTime	pc	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:pc:dayOfMonth	pc		!. != < <= =. == > >=	
+dimension	ym:pc:dayOfWeek	pc		!. != < <= =. == > >=	
+dimension	ym:pc:dekaminute	pc		!. != < <= =. == > >=	
+dimension	ym:pc:device	pc		!. != =. ==	
+dimension	ym:pc:deviceType	pc		!. != =. ==	
+dimension	ym:pc:gender	pc	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:pc:googleAID	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:hour	pc		!. != < <= =. == > >=	
+dimension	ym:pc:hypothesisOrTag	pc		!. != =. ==	
+dimension	ym:pc:iosIFA	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:isRooted	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:locale	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:messageLang	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:minute	pc		!. != < <= =. == > >=	
+dimension	ym:pc:mobileDeviceBranding	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:mobileDeviceModel	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:month	pc		!. != < <= =. == > >=	
+dimension	ym:pc:networkType	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:operatingSystem	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:operatingSystemInfo	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:operatingSystemVersionInfo	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:operatorDetails	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:osMajorVersionInfo	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:profileAppID	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:profileAppVersionDetails	pc		!. != < <= =. == > >=	
+dimension	ym:pc:profileBuildNumberDetails	pc		!. != < <= =. == > >=	
+dimension	ym:pc:profileCampaign	pc		!. != =. ==	
+dimension	ym:pc:profileCampaignSource	pc		!. != =. ==	
+dimension	ym:pc:profileClientKitVersionDetails	pc		!. != < <= =. == > >=	
+dimension	ym:pc:profileDeviceType	pc		!. != =. ==	
+dimension	ym:pc:profileInstallDate	pc		!. != < <= =. == > >=	
+dimension	ym:pc:profileInstallStartOfMonth	pc		!. != < <= =. == > >=	
+dimension	ym:pc:profileInstallStartOfWeek	pc		!. != < <= =. == > >=	
+dimension	ym:pc:profileIsRooted	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:profileLocale	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:profileMobileDeviceBranding	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:profileMobileDeviceModel	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:profileOperatingSystemInfo	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:profileOperatingSystemVersionInfo	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:profilePublisher	pc		!. != =. ==	
+dimension	ym:pc:profileRegionArea	pc		!. != =. ==	
+dimension	ym:pc:profileRegionCity	pc		!. != =. ==	
+dimension	ym:pc:profileRegionCountry	pc		!. != =. ==	
+dimension	ym:pc:profileScreenResolutionDetailed	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:profileUrlParamKey	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:profileUrlParameter<url_parameter_key>	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:pushSdkVersionName	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:regionArea	pc	Regions where app users are located.	!. != =. ==	
+dimension	ym:pc:regionCity	pc	Cities where app users are located.	!. != =. ==	
+dimension	ym:pc:regionCitySize	pc	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:pc:regionContinent	pc	Continents where app users are located.	!. != =. ==	
+dimension	ym:pc:regionCountry	pc	Countries where app users are located.	!. != =. ==	
+dimension	ym:pc:regionDistrict	pc	Districts where app users are located.	!. != =. ==	
+dimension	ym:pc:screenResolutionDetailed	pc	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:sendFailureCategory	pc		!. != =. ==	
+dimension	ym:pc:startOfDekaminute	pc	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:pc:startOfHour	pc	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:pc:startOfMinute	pc	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:pc:startOfMonth	pc	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:pc:startOfQuarter	pc	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:pc:startOfWeek	pc	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:pc:startOfYear	pc	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:pc:transportName	pc		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:pc:year	pc		!. != < <= =. == > >=	
+dimension	ym:r:adRevenueNetwork	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:adRevenuePlacementId	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:adRevenuePlacementName	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:adRevenuePrecision	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:adRevenueType	r		!. != < <= =. == > >=	
+dimension	ym:r:adRevenueUnitId	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:adRevenueUnitName	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:ageInterval	r	User age, interval	!. != < <= =. == > >=	
+dimension	ym:r:appID	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:appVersion	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:appVersionDetails	r		!. != < <= =. == > >=	
+dimension	ym:r:application	r		!. != < <= =. == > >=	
+dimension	ym:r:appmetrica1pdEmailPassed	r		!. != =. ==	
+dimension	ym:r:appmetrica1pdPhonePassed	r		!. != =. ==	
+dimension	ym:r:appmetrica1pdTelegramPassed	r		!. != =. ==	
+dimension	ym:r:appmetricaAgeInterval	r		!. != < <= =. == > >=	
+dimension	ym:r:appmetricaGender	r		!. != =. ==	
+dimension	ym:r:appmetricaNotifications	r		!. != =. ==	
+dimension	ym:r:buildNumber	r		!. != < <= =. == > >=	
+dimension	ym:r:buildNumberDetails	r		!. != < <= =. == > >=	
+dimension	ym:r:clientKitVersion	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:clientKitVersionDetails	r		!. != < <= =. == > >=	
+dimension	ym:r:customBoolAttribute<profile_attribute_id>	r		!. != =. ==	
+dimension	ym:r:customCounterAttribute<profile_attribute_id>	r		!. != < <= =. == > >=	
+dimension	ym:r:customNumberAttribute<profile_attribute_id>	r		!. != < <= =. == > >=	
+dimension	ym:r:customStringAttribute<profile_attribute_id>	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:date	r		!. != < <= =. == > >=	
+dimension	ym:r:dateTime	r	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:r:dayOfMonth	r		!. != < <= =. == > >=	
+dimension	ym:r:dayOfWeek	r		!. != < <= =. == > >=	
+dimension	ym:r:dekaminute	r		!. != < <= =. == > >=	
+dimension	ym:r:device	r		!. != =. ==	
+dimension	ym:r:deviceType	r		!. != =. ==	
+dimension	ym:r:gender	r	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:r:googleAID	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:hour	r		!. != < <= =. == > >=	
+dimension	ym:r:inappRevenueType	r		!. != < <= =. == > >=	
+dimension	ym:r:iosIFA	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:isRevenueVerified	r		!. != =. ==	
+dimension	ym:r:isRooted	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:locale	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:minute	r		!. != < <= =. == > >=	
+dimension	ym:r:mobileDeviceBranding	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:mobileDeviceModel	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:month	r		!. != < <= =. == > >=	
+dimension	ym:r:networkType	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:operatingSystem	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:operatingSystemInfo	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:operatingSystemVersionInfo	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:operatorDetails	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:osMajorVersionInfo	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:paramValue<param_value_path>	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:paramsLevel1	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:paramsLevel2	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:paramsLevel3	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:paramsLevel4	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:paramsLevel5	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:profileAppID	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:profileAppVersionDetails	r		!. != < <= =. == > >=	
+dimension	ym:r:profileBuildNumberDetails	r		!. != < <= =. == > >=	
+dimension	ym:r:profileCampaign	r		!. != =. ==	
+dimension	ym:r:profileCampaignSource	r		!. != =. ==	
+dimension	ym:r:profileClientKitVersionDetails	r		!. != < <= =. == > >=	
+dimension	ym:r:profileDeviceType	r		!. != =. ==	
+dimension	ym:r:profileInstallDate	r		!. != < <= =. == > >=	
+dimension	ym:r:profileInstallStartOfMonth	r		!. != < <= =. == > >=	
+dimension	ym:r:profileInstallStartOfWeek	r		!. != < <= =. == > >=	
+dimension	ym:r:profileIsRooted	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:profileLocale	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:profileMobileDeviceBranding	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:profileMobileDeviceModel	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:profileOperatingSystemInfo	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:profileOperatingSystemVersionInfo	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:profilePublisher	r		!. != =. ==	
+dimension	ym:r:profileRegionArea	r		!. != =. ==	
+dimension	ym:r:profileRegionCity	r		!. != =. ==	
+dimension	ym:r:profileRegionCountry	r		!. != =. ==	
+dimension	ym:r:profileScreenResolutionDetailed	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:profileUrlParamKey	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:profileUrlParameter<url_parameter_key>	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:regionArea	r	Regions where app users are located.	!. != =. ==	
+dimension	ym:r:regionCity	r	Cities where app users are located.	!. != =. ==	
+dimension	ym:r:regionCitySize	r	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:r:regionContinent	r	Continents where app users are located.	!. != =. ==	
+dimension	ym:r:regionCountry	r	Countries where app users are located.	!. != =. ==	
+dimension	ym:r:regionDistrict	r	Districts where app users are located.	!. != =. ==	
+dimension	ym:r:revenueCurrency	r	Sample values: USD, EUR, or RUB	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:revenueOrderId	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:revenueProductId	r		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:revenueType	r	Sample values: purchases, subscriptions, or ad_revenue	!. != < <= =. == > >=	
+dimension	ym:r:screenResolutionDetailed	r	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r:session	r		!. != =. ==	
+dimension	ym:r:sessionType	r	Sample values: foreground, background	!. != =. ==	
+dimension	ym:r:startOfDekaminute	r	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:r:startOfHour	r	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:r:startOfMinute	r	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:r:startOfMonth	r	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:r:startOfQuarter	r	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:r:startOfWeek	r	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:r:startOfYear	r	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:r:year	r		!. != < <= =. == > >=	
+dimension	ym:r2:adRevenueNetwork	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:adRevenuePlacementId	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:adRevenuePlacementName	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:adRevenuePrecision	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:adRevenueType	r2		!. != < <= =. == > >=	
+dimension	ym:r2:adRevenueUnitId	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:adRevenueUnitName	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:ageInterval	r2	User age, interval	!. != < <= =. == > >=	
+dimension	ym:r2:appID	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:appVersion	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:appVersionDetails	r2		!. != < <= =. == > >=	
+dimension	ym:r2:application	r2		!. != < <= =. == > >=	
+dimension	ym:r2:appmetrica1pdEmailPassed	r2		!. != =. ==	
+dimension	ym:r2:appmetrica1pdPhonePassed	r2		!. != =. ==	
+dimension	ym:r2:appmetrica1pdTelegramPassed	r2		!. != =. ==	
+dimension	ym:r2:appmetricaAgeInterval	r2		!. != < <= =. == > >=	
+dimension	ym:r2:appmetricaGender	r2		!. != =. ==	
+dimension	ym:r2:appmetricaNotifications	r2		!. != =. ==	
+dimension	ym:r2:buildNumber	r2		!. != < <= =. == > >=	
+dimension	ym:r2:buildNumberDetails	r2		!. != < <= =. == > >=	
+dimension	ym:r2:clientKitVersion	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:clientKitVersionDetails	r2		!. != < <= =. == > >=	
+dimension	ym:r2:customBoolAttribute<profile_attribute_id>	r2		!. != =. ==	
+dimension	ym:r2:customCounterAttribute<profile_attribute_id>	r2		!. != < <= =. == > >=	
+dimension	ym:r2:customNumberAttribute<profile_attribute_id>	r2		!. != < <= =. == > >=	
+dimension	ym:r2:customStringAttribute<profile_attribute_id>	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:date	r2		!. != < <= =. == > >=	
+dimension	ym:r2:dateTime	r2	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:r2:dayOfMonth	r2		!. != < <= =. == > >=	
+dimension	ym:r2:dayOfWeek	r2		!. != < <= =. == > >=	
+dimension	ym:r2:dekaminute	r2		!. != < <= =. == > >=	
+dimension	ym:r2:device	r2		!. != =. ==	
+dimension	ym:r2:deviceType	r2		!. != =. ==	
+dimension	ym:r2:gender	r2	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:r2:googleAID	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:hour	r2		!. != < <= =. == > >=	
+dimension	ym:r2:inappRevenueType	r2		!. != < <= =. == > >=	
+dimension	ym:r2:iosIFA	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:isRevenueVerified	r2		!. != =. ==	
+dimension	ym:r2:isRooted	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:locale	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:minute	r2		!. != < <= =. == > >=	
+dimension	ym:r2:mobileDeviceBranding	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:mobileDeviceModel	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:month	r2		!. != < <= =. == > >=	
+dimension	ym:r2:networkType	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:operatingSystem	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:operatingSystemInfo	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:operatingSystemVersionInfo	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:operatorDetails	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:osMajorVersionInfo	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:paramValue<param_value_path>	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:paramsLevel1	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:paramsLevel2	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:paramsLevel3	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:paramsLevel4	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:paramsLevel5	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:profileAppID	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:profileAppVersionDetails	r2		!. != < <= =. == > >=	
+dimension	ym:r2:profileBuildNumberDetails	r2		!. != < <= =. == > >=	
+dimension	ym:r2:profileCampaign	r2		!. != =. ==	
+dimension	ym:r2:profileCampaignSource	r2		!. != =. ==	
+dimension	ym:r2:profileClientKitVersionDetails	r2		!. != < <= =. == > >=	
+dimension	ym:r2:profileDeviceType	r2		!. != =. ==	
+dimension	ym:r2:profileInstallDate	r2		!. != < <= =. == > >=	
+dimension	ym:r2:profileInstallStartOfMonth	r2		!. != < <= =. == > >=	
+dimension	ym:r2:profileInstallStartOfWeek	r2		!. != < <= =. == > >=	
+dimension	ym:r2:profileIsRooted	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:profileLocale	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:profileMobileDeviceBranding	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:profileMobileDeviceModel	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:profileOperatingSystemInfo	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:profileOperatingSystemVersionInfo	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:profilePublisher	r2		!. != =. ==	
+dimension	ym:r2:profileRegionArea	r2		!. != =. ==	
+dimension	ym:r2:profileRegionCity	r2		!. != =. ==	
+dimension	ym:r2:profileRegionCountry	r2		!. != =. ==	
+dimension	ym:r2:profileScreenResolutionDetailed	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:profileUrlParamKey	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:profileUrlParameter<url_parameter_key>	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:regionArea	r2	Regions where app users are located.	!. != =. ==	
+dimension	ym:r2:regionCity	r2	Cities where app users are located.	!. != =. ==	
+dimension	ym:r2:regionCitySize	r2	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:r2:regionContinent	r2	Continents where app users are located.	!. != =. ==	
+dimension	ym:r2:regionCountry	r2	Countries where app users are located.	!. != =. ==	
+dimension	ym:r2:regionDistrict	r2	Districts where app users are located.	!. != =. ==	
+dimension	ym:r2:revenueCurrency	r2	Sample values: USD, EUR, or RUB	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:revenueOrderId	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:revenueProductId	r2		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:revenueType	r2	Sample values: purchases, subscriptions, or ad_revenue	!. != < <= =. == > >=	
+dimension	ym:r2:screenResolutionDetailed	r2	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:r2:session	r2		!. != =. ==	
+dimension	ym:r2:sessionType	r2	Sample values: foreground, background	!. != =. ==	
+dimension	ym:r2:startOfDekaminute	r2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:r2:startOfHour	r2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:r2:startOfMinute	r2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:r2:startOfMonth	r2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:r2:startOfQuarter	r2	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:r2:startOfWeek	r2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:r2:startOfYear	r2	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:r2:year	r2		!. != < <= =. == > >=	
+dimension	ym:s:ageInterval	s	User age, interval	!. != < <= =. == > >=	
+dimension	ym:s:appID	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:appVersion	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:appVersionDetails	s		!. != < <= =. == > >=	
+dimension	ym:s:application	s		!. != < <= =. == > >=	
+dimension	ym:s:appmetrica1pdEmailPassed	s		!. != =. ==	
+dimension	ym:s:appmetrica1pdPhonePassed	s		!. != =. ==	
+dimension	ym:s:appmetrica1pdTelegramPassed	s		!. != =. ==	
+dimension	ym:s:appmetricaAgeInterval	s		!. != < <= =. == > >=	
+dimension	ym:s:appmetricaGender	s		!. != =. ==	
+dimension	ym:s:appmetricaNotifications	s		!. != =. ==	
+dimension	ym:s:buildNumber	s		!. != < <= =. == > >=	
+dimension	ym:s:buildNumberDetails	s		!. != < <= =. == > >=	
+dimension	ym:s:clientKitVersion	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:clientKitVersionDetails	s		!. != < <= =. == > >=	
+dimension	ym:s:customBoolAttribute<profile_attribute_id>	s		!. != =. ==	
+dimension	ym:s:customCounterAttribute<profile_attribute_id>	s		!. != < <= =. == > >=	
+dimension	ym:s:customNumberAttribute<profile_attribute_id>	s		!. != < <= =. == > >=	
+dimension	ym:s:customStringAttribute<profile_attribute_id>	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:date	s		!. != < <= =. == > >=	
+dimension	ym:s:dateTime	s	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:s:dayOfMonth	s		!. != < <= =. == > >=	
+dimension	ym:s:dayOfWeek	s		!. != < <= =. == > >=	
+dimension	ym:s:dekaminute	s		!. != < <= =. == > >=	
+dimension	ym:s:device	s		!. != =. ==	
+dimension	ym:s:deviceType	s		!. != =. ==	
+dimension	ym:s:gender	s	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:s:googleAID	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:hour	s		!. != < <= =. == > >=	
+dimension	ym:s:iosIFA	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:isRooted	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:locale	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:minute	s		!. != < <= =. == > >=	
+dimension	ym:s:mobileDeviceBranding	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:mobileDeviceModel	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:month	s		!. != < <= =. == > >=	
+dimension	ym:s:networkType	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:operatingSystem	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:operatingSystemInfo	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:operatingSystemVersionInfo	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:operatorDetails	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:osMajorVersionInfo	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:profileAppID	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:profileAppVersionDetails	s		!. != < <= =. == > >=	
+dimension	ym:s:profileBuildNumberDetails	s		!. != < <= =. == > >=	
+dimension	ym:s:profileCampaign	s		!. != =. ==	
+dimension	ym:s:profileCampaignSource	s		!. != =. ==	
+dimension	ym:s:profileClientKitVersionDetails	s		!. != < <= =. == > >=	
+dimension	ym:s:profileDeviceType	s		!. != =. ==	
+dimension	ym:s:profileInstallDate	s		!. != < <= =. == > >=	
+dimension	ym:s:profileInstallStartOfMonth	s		!. != < <= =. == > >=	
+dimension	ym:s:profileInstallStartOfWeek	s		!. != < <= =. == > >=	
+dimension	ym:s:profileIsRooted	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:profileLocale	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:profileMobileDeviceBranding	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:profileMobileDeviceModel	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:profileOperatingSystemInfo	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:profileOperatingSystemVersionInfo	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:profilePublisher	s		!. != =. ==	
+dimension	ym:s:profileRegionArea	s		!. != =. ==	
+dimension	ym:s:profileRegionCity	s		!. != =. ==	
+dimension	ym:s:profileRegionCountry	s		!. != =. ==	
+dimension	ym:s:profileScreenResolutionDetailed	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:profileUrlParamKey	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:profileUrlParameter<url_parameter_key>	s		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:regionArea	s	Regions where app users are located.	!. != =. ==	
+dimension	ym:s:regionCity	s	Cities where app users are located.	!. != =. ==	
+dimension	ym:s:regionCitySize	s	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:s:regionContinent	s	Continents where app users are located.	!. != =. ==	
+dimension	ym:s:regionCountry	s	Countries where app users are located.	!. != =. ==	
+dimension	ym:s:regionDistrict	s	Districts where app users are located.	!. != =. ==	
+dimension	ym:s:screenResolutionDetailed	s	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:s:session	s		!. != =. ==	
+dimension	ym:s:sessionTimeInterval	s		!. != < <= =. == > >=	
+dimension	ym:s:startOfDekaminute	s	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:s:startOfHour	s	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:s:startOfMinute	s	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:s:startOfMonth	s	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:s:startOfQuarter	s	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:s:startOfWeek	s	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:s:startOfYear	s	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:s:year	s		!. != < <= =. == > >=	
+dimension	ym:ts:ageInterval	ts	User age, interval	!. != < <= =. == > >=	
+dimension	ym:ts:appID	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:appInstaller	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:appVersion	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:appVersionDetails	ts		!. != < <= =. == > >=	
+dimension	ym:ts:application	ts		!. != < <= =. == > >=	
+dimension	ym:ts:appmetrica1pdEmailPassed	ts		!. != =. ==	
+dimension	ym:ts:appmetrica1pdPhonePassed	ts		!. != =. ==	
+dimension	ym:ts:appmetrica1pdTelegramPassed	ts		!. != =. ==	
+dimension	ym:ts:appmetricaAgeInterval	ts		!. != < <= =. == > >=	
+dimension	ym:ts:appmetricaGender	ts		!. != =. ==	
+dimension	ym:ts:appmetricaNotifications	ts		!. != =. ==	
+dimension	ym:ts:buildNumber	ts		!. != < <= =. == > >=	
+dimension	ym:ts:buildNumberDetails	ts		!. != < <= =. == > >=	
+dimension	ym:ts:campaign	ts		!. != =. ==	
+dimension	ym:ts:campaignSource	ts		!. != =. ==	
+dimension	ym:ts:clientKitVersion	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:clientKitVersionDetails	ts		!. != < <= =. == > >=	
+dimension	ym:ts:customBoolAttribute<profile_attribute_id>	ts		!. != =. ==	
+dimension	ym:ts:customCounterAttribute<profile_attribute_id>	ts		!. != < <= =. == > >=	
+dimension	ym:ts:customNumberAttribute<profile_attribute_id>	ts		!. != < <= =. == > >=	
+dimension	ym:ts:customStringAttribute<profile_attribute_id>	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:date	ts		!. != < <= =. == > >=	
+dimension	ym:ts:dateTime	ts	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:ts:dayOfMonth	ts		!. != < <= =. == > >=	
+dimension	ym:ts:dayOfWeek	ts		!. != < <= =. == > >=	
+dimension	ym:ts:dekaminute	ts		!. != < <= =. == > >=	
+dimension	ym:ts:device	ts		!. != =. ==	
+dimension	ym:ts:deviceType	ts		!. != =. ==	
+dimension	ym:ts:fingerprintMethod	ts		!. != =. ==	
+dimension	ym:ts:fraudReason	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:fraudReasonDescription	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:fraudStatus	ts		!. != < <= =. == > >=	
+dimension	ym:ts:gender	ts	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:ts:googleAID	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:hour	ts		!. != < <= =. == > >=	
+dimension	ym:ts:installSourceType	ts		!. != =. ==	
+dimension	ym:ts:installType	ts		!. != =. ==	
+dimension	ym:ts:iosIFA	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:isRooted	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:locale	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:minute	ts		!. != < <= =. == > >=	
+dimension	ym:ts:mobileDeviceBranding	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:mobileDeviceModel	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:month	ts		!. != < <= =. == > >=	
+dimension	ym:ts:networkType	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:operatingSystem	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:operatingSystemInfo	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:operatingSystemVersionInfo	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:operatorDetails	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:osMajorVersionInfo	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:profileAppID	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:profileAppVersionDetails	ts		!. != < <= =. == > >=	
+dimension	ym:ts:profileBuildNumberDetails	ts		!. != < <= =. == > >=	
+dimension	ym:ts:profileCampaign	ts		!. != =. ==	
+dimension	ym:ts:profileCampaignSource	ts		!. != =. ==	
+dimension	ym:ts:profileClientKitVersionDetails	ts		!. != < <= =. == > >=	
+dimension	ym:ts:profileDeviceType	ts		!. != =. ==	
+dimension	ym:ts:profileInstallDate	ts		!. != < <= =. == > >=	
+dimension	ym:ts:profileInstallStartOfMonth	ts		!. != < <= =. == > >=	
+dimension	ym:ts:profileInstallStartOfWeek	ts		!. != < <= =. == > >=	
+dimension	ym:ts:profileIsRooted	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:profileLocale	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:profileMobileDeviceBranding	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:profileMobileDeviceModel	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:profileOperatingSystemInfo	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:profileOperatingSystemVersionInfo	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:profilePublisher	ts		!. != =. ==	
+dimension	ym:ts:profileRegionArea	ts		!. != =. ==	
+dimension	ym:ts:profileRegionCity	ts		!. != =. ==	
+dimension	ym:ts:profileRegionCountry	ts		!. != =. ==	
+dimension	ym:ts:profileScreenResolutionDetailed	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:profileUrlParamKey	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:profileUrlParameter<url_parameter_key>	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:publisher	ts		!. != =. ==	
+dimension	ym:ts:regionArea	ts	Regions where app users are located.	!. != =. ==	
+dimension	ym:ts:regionCity	ts	Cities where app users are located.	!. != =. ==	
+dimension	ym:ts:regionCitySize	ts	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:ts:regionContinent	ts	Continents where app users are located.	!. != =. ==	
+dimension	ym:ts:regionCountry	ts	Countries where app users are located.	!. != =. ==	
+dimension	ym:ts:regionDistrict	ts	Districts where app users are located.	!. != =. ==	
+dimension	ym:ts:screenResolutionDetailed	ts	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:startOfDekaminute	ts	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:ts:startOfHour	ts	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:ts:startOfMinute	ts	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:ts:startOfMonth	ts	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:ts:startOfQuarter	ts	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:ts:startOfWeek	ts	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:ts:startOfYear	ts	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:ts:urlParamKey	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:urlParamValue	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:urlParameter<url_parameter_key>	ts		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:ts:year	ts		!. != < <= =. == > >=	
+dimension	ym:u:ageInterval	u	User age, interval	!. != < <= =. == > >=	
+dimension	ym:u:appID	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:appVersion	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:appVersionDetails	u		!. != < <= =. == > >=	
+dimension	ym:u:application	u		!. != < <= =. == > >=	
+dimension	ym:u:appmetrica1pdEmailPassed	u		!. != =. ==	
+dimension	ym:u:appmetrica1pdPhonePassed	u		!. != =. ==	
+dimension	ym:u:appmetrica1pdTelegramPassed	u		!. != =. ==	
+dimension	ym:u:appmetricaAgeInterval	u		!. != < <= =. == > >=	
+dimension	ym:u:appmetricaGender	u		!. != =. ==	
+dimension	ym:u:appmetricaNotifications	u		!. != =. ==	
+dimension	ym:u:buildNumber	u		!. != < <= =. == > >=	
+dimension	ym:u:buildNumberDetails	u		!. != < <= =. == > >=	
+dimension	ym:u:clientKitVersion	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:clientKitVersionDetails	u		!. != < <= =. == > >=	
+dimension	ym:u:customBoolAttribute<profile_attribute_id>	u		!. != =. ==	
+dimension	ym:u:customCounterAttribute<profile_attribute_id>	u		!. != < <= =. == > >=	
+dimension	ym:u:customNumberAttribute<profile_attribute_id>	u		!. != < <= =. == > >=	
+dimension	ym:u:customStringAttribute<profile_attribute_id>	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:date	u		!. != < <= =. == > >=	
+dimension	ym:u:dateTime	u	Date and time in YYYY-MM-DD HH:mm:ss format.	!. != < <= =. == > >=	
+dimension	ym:u:dayOfMonth	u		!. != < <= =. == > >=	
+dimension	ym:u:dayOfWeek	u		!. != < <= =. == > >=	
+dimension	ym:u:dekaminute	u		!. != < <= =. == > >=	
+dimension	ym:u:device	u		!. != =. ==	
+dimension	ym:u:deviceType	u		!. != =. ==	
+dimension	ym:u:gender	u	User's gender. Possible values: male or female.	!. != =. ==	
+dimension	ym:u:googleAID	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:hour	u		!. != < <= =. == > >=	
+dimension	ym:u:iosIFA	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:isRooted	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:locale	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:minute	u		!. != < <= =. == > >=	
+dimension	ym:u:mobileDeviceBranding	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:mobileDeviceModel	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:month	u		!. != < <= =. == > >=	
+dimension	ym:u:networkType	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:operatingSystem	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:operatingSystemInfo	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:operatingSystemVersionInfo	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:operatorDetails	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:osMajorVersionInfo	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:profileAppID	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:profileAppVersionDetails	u		!. != < <= =. == > >=	
+dimension	ym:u:profileBuildNumberDetails	u		!. != < <= =. == > >=	
+dimension	ym:u:profileCampaign	u		!. != =. ==	
+dimension	ym:u:profileCampaignSource	u		!. != =. ==	
+dimension	ym:u:profileClientKitVersionDetails	u		!. != < <= =. == > >=	
+dimension	ym:u:profileDeviceType	u		!. != =. ==	
+dimension	ym:u:profileInstallDate	u		!. != < <= =. == > >=	
+dimension	ym:u:profileInstallStartOfMonth	u		!. != < <= =. == > >=	
+dimension	ym:u:profileInstallStartOfWeek	u		!. != < <= =. == > >=	
+dimension	ym:u:profileIsRooted	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:profileLocale	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:profileMobileDeviceBranding	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:profileMobileDeviceModel	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:profileOperatingSystemInfo	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:profileOperatingSystemVersionInfo	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:profilePublisher	u		!. != =. ==	
+dimension	ym:u:profileRegionArea	u		!. != =. ==	
+dimension	ym:u:profileRegionCity	u		!. != =. ==	
+dimension	ym:u:profileRegionCountry	u		!. != =. ==	
+dimension	ym:u:profileScreenResolutionDetailed	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:profileUrlParamKey	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:profileUrlParameter<url_parameter_key>	u		!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:regionArea	u	Regions where app users are located.	!. != =. ==	
+dimension	ym:u:regionCity	u	Cities where app users are located.	!. != =. ==	
+dimension	ym:u:regionCitySize	u	City size by pop.	!. != < <= =. == > >=	
+dimension	ym:u:regionContinent	u	Continents where app users are located.	!. != =. ==	
+dimension	ym:u:regionCountry	u	Countries where app users are located.	!. != =. ==	
+dimension	ym:u:regionDistrict	u	Districts where app users are located.	!. != =. ==	
+dimension	ym:u:screenResolutionDetailed	u	Details about the screen resolution. For example, 2560x1440 px (xxxhdpi).	!* !. != !@ !~ < <= =* =. == =@ =~ > >=	
+dimension	ym:u:session	u		!. != =. ==	
+dimension	ym:u:sessionType	u	Sample values: foreground, background	!. != =. ==	
+dimension	ym:u:startOfDekaminute	u	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the 10-minute interval.	!. != < <= =. == > >=	
+dimension	ym:u:startOfHour	u	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the hour.	!. != < <= =. == > >=	
+dimension	ym:u:startOfMinute	u	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the minute.	!. != < <= =. == > >=	
+dimension	ym:u:startOfMonth	u	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the month.	!. != < <= =. == > >=	
+dimension	ym:u:startOfQuarter	u	Date and time in the format YYYY-MM-DD HH:mm:ss, rounded to the beginning of the quarter.	!. != < <= =. == > >=	
+dimension	ym:u:startOfWeek	u	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the week.	!. != < <= =. == > >=	
+dimension	ym:u:startOfYear	u	Date and time in YYYY-MM-DD HH:mm:ss format rounded to the beginning of the year.	!. != < <= =. == > >=	
+dimension	ym:u:year	u		!. != < <= =. == > >=	
+metric	ym:ae:attributedDevices	ae	Users		
+metric	ym:ae:attributedEvents	ae	Conversion rate		
+metric	ym:ae:attributedSessions	ae	Converted sessions		
+metric	ym:ae2:attributedDevices	ae2	Users		
+metric	ym:ae2:attributedDevicesPercentage	ae2	Percentage of all users		
+metric	ym:ae2:attributedEvents	ae2	Conversion rate		
+metric	ym:ae2:attributedEventsPerDevice	ae2	Conversions per user		
+metric	ym:ae2:attributedEventsPerSession	ae2	Conversions per session		
+metric	ym:ae2:attributedSessions	ae2	Converted sessions		
+metric	ym:ae2:combinedAverageOrderValue<currency>	ae2	Average order revenue		
+metric	ym:ae2:combinedPayingUsers	ae2	Paying users		
+metric	ym:ae2:combinedPurchases	ae2	Purchases		
+metric	ym:ae2:combinedRevenue<currency>	ae2	Revenue		
+metric	ym:ae2:combinedRevenuePerDevice<currency>	ae2	ARPU		
+metric	ym:anr:anrBackgroundSessions	anr	Number of background sessions with the ANR error		
+metric	ym:anr:anrDevices	anr	Number of devices that the ANR error occurred on		
+metric	ym:anr:anrEvents	anr	Number of ANR errors		
+metric	ym:anr:anrSessions	anr	Number of sessions where the ANR error occurred		
+metric	ym:anr2:anrBackgroundSessions	anr2	Number of background sessions with the ANR error		
+metric	ym:anr2:anrBackgroundSessionsPercentage	anr2	Percentage of background sessions with ANRs		
+metric	ym:anr2:anrDevices	anr2	Number of devices that the ANR error occurred on		
+metric	ym:anr2:anrDevicesPercentage	anr2	Percentage of devices with ANR error		
+metric	ym:anr2:anrEvents	anr2	Number of ANR errors		
+metric	ym:anr2:anrFreeDevicesPercentage	anr2	Percentage of devices without ANRs		
+metric	ym:anr2:anrFreeSessionsPercentage	anr2	Percentage of foreground sessions without ANRs		
+metric	ym:anr2:anrSessions	anr2	Number of sessions where the ANR error occurred		
+metric	ym:ce:allClientSessions	ce	Sessions with events		
+metric	ym:ce:allEvents	ce	Number of events		
+metric	ym:ce:devices	ce	Devices		
+metric	ym:ce:sessions	ce	Number of unique foreground sessions		
+metric	ym:ce:users	ce	Number of users		
+metric	ym:ce2:allClientSessions	ce2	Sessions with events		
+metric	ym:ce2:allEvents	ce2	Number of events		
+metric	ym:ce2:devicesPercent	ce2	Percentage of the total audience		
+metric	ym:ce2:devicesWithEvent	ce2	Users		
+metric	ym:ce2:eventsPerDevice	ce2	Events per User		
+metric	ym:ce2:eventsPerSession	ce2	Events per session		
+metric	ym:ce2:medianParamValue<param_value_path>	ce2	Median value of the parameter		
+metric	ym:ce2:sumParamValues<param_value_path>	ce2	Sum of parameter values		
+metric	ym:ce2:sumParamValuesPerDevice<param_value_path>	ce2	Sum of parameter values per user		
+metric	ym:ce2:sumParamValuesPerEvent<param_value_path>	ce2	Average parameter value		
+metric	ym:ce2:sumParamValuesPerSession<param_value_path>	ce2	Sum of parameter values per session		
+metric	ym:ce2:uniqParamValues<param_value_path>	ce2	Unique parameter values		
+metric	ym:ce2:uniqParamValuesPerDevice<param_value_path>	ce2	Unique parameter values per user		
+metric	ym:ce2:uniqParamValuesPerSession<param_value_path>	ce2	Unique parameter values per session		
+metric	ym:cr:crashBackgroundSessions	cr	Number of crashed background sessions		
+metric	ym:cr:crashDevices	cr	Devices		
+metric	ym:cr:crashSessions	cr	Number of sessions, during which app emergency shutdowns occurred		
+metric	ym:cr:crashes	cr	Number of crashes		
+metric	ym:cr2:crashBackgroundSessions	cr2	Number of crashed background sessions		
+metric	ym:cr2:crashDevices	cr2	Devices		
+metric	ym:cr2:crashSessions	cr2	Number of sessions, during which app emergency shutdowns occurred		
+metric	ym:cr2:crashes	cr2	Number of crashes		
+metric	ym:cr2:crashesBackgroundSessionsPercentage	cr2	Percentage of background sessions without crashes		
+metric	ym:cr2:crashesDevicesPercentage	cr2	Percentage of devices with crashes		
+metric	ym:cr2:crashesFreeDevicesPercentage	cr2	Percentage of devices without crashes		
+metric	ym:cr2:crashesFreeSessionsPercentage	cr2	Percentage of foreground sessions without crashes		
+metric	ym:d:devices	d	Devices		
+metric	ym:ec:devices	ec	Devices		
+metric	ym:ec:ecomEvents	ec	Number of events		
+metric	ym:ec2:devices	ec2	Devices		
+metric	ym:ec2:ecomActualRevenueFiat<currency>	ec2	Actual products cost		
+metric	ym:ec2:ecomActualRevenueInternalComponents<app_currency>	ec2	Actual products cost		
+metric	ym:ec2:ecomCartItemQuantityAddToCart	ec2	Items added to basket		
+metric	ym:ec2:ecomCartItemQuantityRemoveFromCart	ec2	Items removed from basket		
+metric	ym:ec2:ecomEvents	ec2	Number of events		
+metric	ym:ec2:ecomEventsAddToCart	ec2	Number of additions to the basket		
+metric	ym:ec2:ecomEventsBeginCheckout	ec2	Starting a purchase		
+metric	ym:ec2:ecomEventsProductDetailsView	ec2	Product page views		
+metric	ym:ec2:ecomEventsProductView	ec2	Product card views		
+metric	ym:ec2:ecomEventsScreenView	ec2	Page views		
+metric	ym:ec2:ecomOrderCartItemQuantity	ec2	Items purchased		
+metric	ym:ec2:ecomOrdersCount	ec2	E‑commerce purchases		
+metric	ym:ec2:ecomOriginalRevenueFiat<currency>	ec2	Original products cost		
+metric	ym:ec2:ecomOriginalRevenueInternalComponents<app_currency>	ec2	Original products cost		
+metric	ym:ec2:ecomPayingUsers	ec2	Users who purchased the product		
+metric	ym:ec2:ecomRevenueFiat<currency>	ec2	Revenue		
+metric	ym:ec2:ecomRevenueInternalComponents<app_currency>	ec2	Revenue		
+metric	ym:ec2:ecomUsersAddToCart	ec2	Users who added product to cart		
+metric	ym:ec2:ecomUsersBeginCheckout	ec2	Users who started the checkout process		
+metric	ym:ec2:ecomUsersProductDetailsView	ec2	Users who viewed a product page		
+metric	ym:ec2:ecomUsersProductView	ec2	Users who viewed product profile		
+metric	ym:ec2:ecomUsersRemoveFromCart	ec2	Users who removed product from cart		
+metric	ym:ec2:ecomUsersScreenView	ec2	Users who viewed a page		
+metric	ym:ec2:perOrderEcomRevenueFiat<currency>	ec2	Average order revenue		
+metric	ym:ec2:perOrderEcomRevenueInternalComponents<app_currency>	ec2	Average order revenue		
+metric	ym:ec2:perPayingUserEcomRevenueFiat<currency>	ec2	Average revenue per paying user		
+metric	ym:ec2:perPayingUserEcomRevenueInternalComponents<app_currency>	ec2	Average revenue per paying user		
+metric	ym:ec2:perProductEcomActualRevenueFiat<currency>	ec2	Average actual product price		
+metric	ym:ec2:perProductEcomActualRevenueInternalComponents<app_currency>	ec2	Average actual product price		
+metric	ym:ec2:perProductEcomOriginalRevenueFiat<currency>	ec2	Average original product price		
+metric	ym:ec2:perProductEcomOriginalRevenueInternalComponents<app_currency>	ec2	Average original product price		
+metric	ym:ec2:perProductEcomRevenueFiat<currency>	ec2	Average product price		
+metric	ym:ec2:perProductEcomRevenueInternalComponents<app_currency>	ec2	Average product price		
+metric	ym:ec2:perUserEcomOrderCartItemQuantity	ec2	Purchased products per user		
+metric	ym:ec2:perUserEcomOrdersCount	ec2	Purchases per user		
+metric	ym:ec2:perUserEcomRevenueFiat<currency>	ec2	Average revenue per user		
+metric	ym:ec2:perUserEcomRevenueInternalComponents<app_currency>	ec2	Average revenue per user		
+metric	ym:er:errorBackgroundSessions	er	Number of background sessions with errors		
+metric	ym:er:errorDevices	er	Number of devices where errors occurred		
+metric	ym:er:errorSessions	er	Number of sessions where an error occurred		
+metric	ym:er:errors	er	Errors		
+metric	ym:er2:errorBackgroundSessions	er2	Number of background sessions with errors		
+metric	ym:er2:errorDevices	er2	Number of devices where errors occurred		
+metric	ym:er2:errorSessions	er2	Number of sessions where an error occurred		
+metric	ym:er2:errors	er2	Errors		
+metric	ym:er2:errorsBackgroundSessionsPercentage	er2	Percentage of background sessions without errors		
+metric	ym:er2:errorsDevicesPercentage	er2	Percentage of devices with errors		
+metric	ym:er2:errorsFreeDevicesPercentage	er2	Percentage of devices without errors		
+metric	ym:er2:errorsFreeSessionsPercentage	er2	Percentage of foreground sessions without errors		
+metric	ym:ge:devices	ge	Devices		
+metric	ym:ge:genericSessions	ge	Number of unique foreground and background sessions		
+metric	ym:ge:sessions	ge	Number of unique foreground sessions		
+metric	ym:ge:totalEvents	ge	Overall number of events		
+metric	ym:ge:users	ge	Number of users		
+metric	ym:i:advInstallDevices	i	Number of unique TrackingID and appmetrica_device_id pairs		
+metric	ym:i:installDevices	i	Number of devices that completed installations		
+metric	ym:i:installEvents	i	Number of completed installations		
+metric	ym:o:openDevices	o	Number of devices that opened a deeplink		
+metric	ym:o:openEvents	o	Number of deeplinks		
+metric	ym:p:devices	p	Devices		
+metric	ym:pc:devices	pc	Devices		
+metric	ym:pc:dismissedDevices	pc	Number of devices that closed the push notification		
+metric	ym:pc:dismissedEvents	pc	Number of close push events		
+metric	ym:pc:events	pc	Events per User		
+metric	ym:pc:eventsConversion	pc	Conversion from delivered to opened		
+metric	ym:pc:ignoredAsDisabledDevices	pc	Push is prohibited (devices)		
+metric	ym:pc:ignoredAsDisabledEvents	pc	Push notifications disabled (Android)		
+metric	ym:pc:ignoredSendingDevices	pc	Push notification ignored on the device		
+metric	ym:pc:ignoredSendingEvents	pc	Control sample		
+metric	ym:pc:openedDevices	pc	Number of devices that opened the push notification		
+metric	ym:pc:openedEvents	pc	Opened		
+metric	ym:pc:receivedDevices	pc	Number of devices that received the push notification		
+metric	ym:pc:receivedEvents	pc	Delivered		
+metric	ym:pc:sendFailureDevices	pc	Couldn't submit data		
+metric	ym:pc:sendFailureEvents	pc	Sending error		
+metric	ym:pc:sentDevices	pc	Number of devices that the push notification was sent to		
+metric	ym:pc:sentEvents	pc	Sent		
+metric	ym:pc:shownDevices	pc	Number of devices displaying push		
+metric	ym:pc:shownEvents	pc	Shown (Android)		
+metric	ym:r:devices	r	Devices		
+metric	ym:r2:adRevenue<currency>	r2	Ad Revenue		
+metric	ym:r2:adRevenueDevices	r2	Users with Ad Revenue		
+metric	ym:r2:adRevenueDevicesPercentage	r2	% of users with Ad Revenue		
+metric	ym:r2:adRevenueECPM<currency>	r2	eCPM		
+metric	ym:r2:adRevenueEvents	r2	Ad Revenue events		
+metric	ym:r2:adRevenueEventsPerDevice	r2	Ad Revenue events per user		
+metric	ym:r2:adRevenueEventsPerSession	r2	Ad Revenue events per session		
+metric	ym:r2:adRevenuePerDevice<currency>	r2	Ad ARPU		
+metric	ym:r2:adRevenueSessions	r2	Sessions with Ad Revenue		
+metric	ym:r2:inappAverageOrderValue<currency>	r2	Average cheque		
+metric	ym:r2:inappInvalidRevenue<currency>	r2	Invalid revenue		
+metric	ym:r2:inappInvalidRevenueDevices	r2	Users with invalid revenue		
+metric	ym:r2:inappRevenue<currency>	r2	In-App Revenue		
+metric	ym:r2:inappRevenueDevices	r2	Paying users		
+metric	ym:r2:inappRevenueDevicesPercentage	r2	Share of paying users		
+metric	ym:r2:inappRevenuePerDevice<currency>	r2	In-App ARPU		
+metric	ym:r2:inappRevenuePerPayingDevice<currency>	r2	In-App ARPPU		
+metric	ym:r2:inappRevenueTypeDevices<inapp_revenue_type>	r2	Users with In-App Purchase		
+metric	ym:r2:inappRevenueTypeDevices<inapp_revenue_type>Percentage	r2	% of users with In-App Purchase		
+metric	ym:r2:inappRevenueTypeEvents<inapp_revenue_type>	r2	In-App Purchase events		
+metric	ym:r2:inappRevenueTypeEvents<inapp_revenue_type>PerDevice	r2	In-App Purchase events per user		
+metric	ym:r2:inappRevenueTypeEvents<inapp_revenue_type>PerSession	r2	In-App Purchase events per session		
+metric	ym:r2:inappRevenueTypeSessions<inapp_revenue_type>	r2	Sessions with In-App Purchase		
+metric	ym:r2:medianParamValue<param_value_path>	r2	Median value of the parameter		
+metric	ym:r2:purchases	r2	In‑app purchases		
+metric	ym:r2:purchasesPerPayingDevice	r2	Purchases per paying user		
+metric	ym:r2:revenue<currency>	r2	Total Revenue		
+metric	ym:r2:revenuePerDevice<currency>	r2	Total ARPU		
+metric	ym:r2:sumParamValues<param_value_path>	r2	Sum of parameter values		
+metric	ym:r2:sumParamValuesPerDevice<param_value_path>	r2	Sum of parameter values per user		
+metric	ym:r2:sumParamValuesPerEvent<param_value_path>	r2	Average parameter value		
+metric	ym:r2:sumParamValuesPerSession<param_value_path>	r2	Sum of parameter values per session		
+metric	ym:r2:uniqParamValues<param_value_path>	r2	Unique parameter values		
+metric	ym:r2:uniqParamValuesPerDevice<param_value_path>	r2	Unique parameter values per user		
+metric	ym:r2:uniqParamValuesPerSession<param_value_path>	r2	Unique parameter values per session		
+metric	ym:s:avgSessionDuration	s	Average session duration		
+metric	ym:s:sessions	s	Number of unique foreground sessions		
+metric	ym:s:sessionsPerUser	s	Sessions per user		
+metric	ym:s:totalSessionDuration	s	Total timespent		
+metric	ym:s:totalSessionDurationPerUser	s	Timespent per user		
+metric	ym:ts:advInstallDevices	ts	Number of unique TrackingID and appmetrica_device_id pairs		
+metric	ym:ts:clickThroughRate	ts	CTR		
+metric	ym:ts:clickToInstallConversion	ts	Click to install conversion rate		
+metric	ym:ts:impressionToInstallConversion	ts	Impression-to-install conversion rate		
+metric	ym:ts:impressions	ts	Impressions		
+metric	ym:ts:installsPerMille	ts	IPM		
+metric	ym:ts:medianAttributedTouchToInstallSeconds	ts	CTIT		
+metric	ym:ts:openEvents	ts	Number of deeplinks		
+metric	ym:ts:reengagedDevices	ts	Re-engaged devices		
+metric	ym:ts:remarketingConversion	ts	Conversion from click to remarketing event		
+metric	ym:ts:remarketingUserClicks	ts	Clicks on remarketing trackers		
+metric	ym:ts:userClicks	ts	Number of user clicks		
+metric	ym:u:activeUsers	u	Users		
+metric	ym:u:dormantUsers	u	Dormant users		
+metric	ym:u:dormantUsersShare	u	Percentage of dormant users out of total users		
+metric	ym:u:newUsers	u	New users		
+metric	ym:u:newUsersShare	u	Percentage of new users out of the total number of active users		
+metric	ym:u:resurrectedUsers	u	Returning users		
+metric	ym:u:resurrectedUsersShare	u	Percentage of resurrected users out of total users		

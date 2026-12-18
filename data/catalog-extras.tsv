@@ -1,0 +1,5 @@
+kind	id	namespace	title	filter_ops	description	verified
+dimension	ym:cr:appVersionAndOS	cr	App version and operating system		App version combined with the operating system name.	pending
+dimension	ym:cr:crashGroupName	cr	Crash group name		Crash group: exception class and source location.	pending
+dimension	ym:cr:operatingSystemVersion	cr	Operating system version		Operating system version of the crashed device.	pending
+metric	ym:cr:users	cr	Users with crashes		Number of users who had a crash.	pending
