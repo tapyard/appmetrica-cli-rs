@@ -168,9 +168,10 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
                 &args.query,
                 None,
                 extra,
-                // The API's `top_keys` default is 7 (bytime reference:
-                // https://appmetrica.yandex.com/docs/en/mobile-api/stat/ref/bytime).
-                |b| report::bytime_to_table(b, &args.query, args.group, args.top.unwrap_or(7)),
+                |b| {
+                    let top = args.top.unwrap_or(report::TOP_KEYS_DEFAULT);
+                    report::bytime_to_table(b, &args.query, args.group, top)
+                },
             )
         }
         Command::Drill(args) => {

@@ -249,8 +249,8 @@ pub struct SeriesArgs {
     /// Time step of the series
     #[arg(long, value_enum, default_value_t = Group::Day)]
     pub group: Group,
-    /// Most series to return (sent as top_keys)
-    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    /// Most series to return, 1–30 (sent as top_keys; the API returns 7 when not sent)
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..=i64::from(crate::report::TOP_KEYS_MAX)))]
     pub top: Option<u32>,
 }
 

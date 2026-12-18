@@ -52,13 +52,25 @@ fn body() -> serde_json::Value {
 #[test]
 fn sh_quoted_filter_roundtrip() {
     let home = TempDir::new().unwrap();
-    let fake = Fake::start(vec![Reply::json(200, &body())]);
-    let line = format!("'{}' {ARGS}", env!("CARGO_BIN_EXE_appmetrica-cli-rs"));
-    let output = shell("sh", &fake, &home)
-        .args(["-c", &line])
-        .output()
-        .unwrap();
-    assert_filter_received(&fake, &output);
+    // The binary path comes in as `$1`, so no path can change the line being tested: also
+    // through a path with a quote and spaces.
+    let odd_dir = home.path().join("it's a dir");
+    std::fs::create_dir(&odd_dir).unwrap();
+    let odd = odd_dir.join("appmetrica-cli-rs");
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_appmetrica-cli-rs"), &odd).unwrap();
+    let line = format!("\"$1\" {ARGS}");
+    for bin in [
+        std::path::Path::new(env!("CARGO_BIN_EXE_appmetrica-cli-rs")),
+        &odd,
+    ] {
+        let fake = Fake::start(vec![Reply::json(200, &body())]);
+        let output = shell("sh", &fake, &home)
+            .args(["-c", &line, "sh"])
+            .arg(bin)
+            .output()
+            .unwrap();
+        assert_filter_received(&fake, &output);
+    }
 }
 
 #[cfg(windows)]
@@ -66,12 +78,10 @@ fn sh_quoted_filter_roundtrip() {
 fn powershell_quoted_filter_roundtrip() {
     let home = TempDir::new().unwrap();
     let script = home.path().join("roundtrip.ps1");
-    // The line exactly as a user types it, then the CLI's exit code as the script's.
-    let line = format!(
-        "& '{}' {ARGS}\r\nexit $LASTEXITCODE\r\n",
-        env!("CARGO_BIN_EXE_appmetrica-cli-rs")
-    );
-    std::fs::write(&script, line).unwrap();
+    // ASCII only (no BOM needed); the binary path is a script parameter, called with `&`.
+    let text = format!("param([string]$Bin)\r\n& $Bin {ARGS}\r\nexit $LASTEXITCODE\r\n");
+    assert!(text.is_ascii());
+    std::fs::write(&script, text).unwrap();
     let pwsh_present = Command::new("pwsh")
         .args(["-NoProfile", "-Command", "exit 0"])
         .output()
@@ -86,6 +96,7 @@ fn powershell_quoted_filter_roundtrip() {
         let output = shell(program, &fake, &home)
             .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
             .arg(&script)
+            .arg(env!("CARGO_BIN_EXE_appmetrica-cli-rs"))
             .output()
             .unwrap();
         assert_filter_received(&fake, &output);

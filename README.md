@@ -106,9 +106,10 @@ offline, without a token. `guide` covers ids, filters, recipes and exit codes.
 - **Honesty footer** (`report`, `series`, `drill`): totals (`report` and `drill`), `rows A–B of M — add
   --offset/--limit` when rows are missing, the period, `accuracy full` or
   `SAMPLED share <x> — add --accuracy full`, and the data lag. `-q` drops the rest of the footer
-  but keeps the sampling and truncation warnings (`series N — the top N, more may exist: add
-  --top` for `series`, and `split by <dim> only: …` when the API split by the first dimension
-  only). `drill`'s `id` column is the value for the next `--parent-id` (`name` when there is no id).
+  but keeps the sampling and truncation warnings: missing rows, and for `series` a possible cut
+  (`series N — the top N, more may exist: add --top` when as many series came back as `--top`
+  asks for, 7 by default, 30 at most) and `split by <dim> only: …` when the API split by the first
+  dimension only. `drill`'s `id` column is the value for the next `--parent-id` (`name` when there is no id).
 - **`--json`**: one object, rows as arrays:
   `{"columns":[…],"rows":[[…],…],"totals":[…]|null,"meta":{"footer":[…]}}`.
 - **`--raw`**: the API body, pretty-printed.

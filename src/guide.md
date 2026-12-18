@@ -44,8 +44,9 @@ appmetrica-cli-rs catalog cr --grep version
 - TSV with a header (ids without the `ym:<ns>:` prefix) and one `# ` footer line: totals
   (`report`, `drill`), `rows N of M`, the period, accuracy and data lag.
 - `SAMPLED share <x> — add --accuracy full`: the numbers are estimates from a sample.
-- `rows A–B of M — add --offset/--limit` (`series`: `series N — the top N, more may exist:
-  add --top`): not everything was shown.
+- `rows A–B of M — add --offset/--limit`: rows are missing; page with `--offset`/`--limit`.
+- `series N — the top N, more may exist: add --top`: `series` got as many series as `--top`
+  asks for (7 by default, 30 at most), so more may exist; at 30, narrow the filter instead.
 - `series` may split by the first `-d` dimension only (the API's choice); the footer then says
   `split by <dim> only: …`.
 - `drill` prints an `id` column, the value for the next `--parent-id` (`name` when there is none).

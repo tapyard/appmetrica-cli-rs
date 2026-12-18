@@ -106,9 +106,11 @@ fn unknown_metric_warns_and_sends() {
         1,
         "day",
         &["2026-12-01", "2026-12-02"],
-        false,
+        true,
     );
     let r = run(Reply::json(200, &body), &["series", "-m", "ym:ce:events"]);
+    assert_eq!(r.code, Some(0), "{}", r.stderr);
+    assert_eq!(sent(&r.fake, "metrics").as_deref(), Some("ym:ce:events"));
     assert!(
         r.stderr
             .contains("warning: ym:ce:events is not in the catalog"),

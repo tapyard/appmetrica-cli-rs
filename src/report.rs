@@ -1,7 +1,7 @@
 //! Reporting API (`report`, `series`, `drill`): query parameters and the tables built from the
 //! three response shapes, with honest footers.
 
-use chrono::{NaiveDate, NaiveTime};
+use chrono::NaiveDate;
 use serde_json::Value;
 
 use crate::cli::{Group, PageArgs, QueryArgs};
@@ -11,6 +11,13 @@ use crate::output::{Cell, Table};
 pub const DATA_PATH: &str = "/stat/v1/data";
 pub const BYTIME_PATH: &str = "/stat/v1/data/bytime";
 pub const DRILLDOWN_PATH: &str = "/stat/v1/data/drilldown";
+
+/// bytime's `top_keys` when none is sent: the bytime reference lists default `7`
+/// (https://appmetrica.yandex.com/docs/en/mobile-api/stat/ref/bytime).
+pub const TOP_KEYS_DEFAULT: u32 = 7;
+/// The most `--top` takes. The bytime reference page gives no maximum; 30 is the ceiling that
+/// clients of this API apply to `top_keys` (Lead's ruling, T4 R1), so it is not raised here.
+pub const TOP_KEYS_MAX: u32 = 30;
 
 /// A table plus the footer items that stay under `-q` (sampling and truncation), in order.
 pub struct Report {
@@ -213,6 +220,9 @@ pub fn data_to_table(
 /// `series`: one metric → wide (`date` + a column per series); several → long
 /// (`date`, dims…, `metric`, `value`).
 /// `top` is the `top_keys` the request used: when that many series came back, more may exist.
+/// The axis must agree with an exact `total_rows` (bytime counts intervals there) and with
+/// per-interval `totals`; series carry either every requested dimension or, as seen live, only
+/// the first one.
 pub fn bytime_to_table(
     body: &Value,
     q: &QueryArgs,
@@ -221,13 +231,27 @@ pub fn bytime_to_table(
 ) -> Result<Report, AppError> {
     let data = rows_of(body)?;
     let labels = axis(body, group)?;
-    // Live, bytime splits by the first dimension only, whatever `-d` asked for: every series
-    // carries the same leading part of the requested dimensions.
+    check_axis_counts(body, q.metrics.len(), labels.len())?;
+    // The echo names the dimensions the series are keyed by, in order; it must be ours.
+    if let Some(echo) = body["query"].get("dimensions") {
+        let ours: Vec<Value> = q
+            .dimensions
+            .iter()
+            .map(|d| Value::from(d.as_str()))
+            .collect();
+        if echo.as_array() != Some(&ours) {
+            return Err(unexpected(
+                "`query.dimensions` does not match the requested dimensions",
+            ));
+        }
+    }
+    // Live, bytime with two dimensions split by the first one only; any other partial width
+    // has no known meaning.
     let depth = data
         .first()
         .and_then(|row| row["dimensions"].as_array())
         .map_or(q.dimensions.len(), Vec::len);
-    if depth > q.dimensions.len() || (depth == 0 && !q.dimensions.is_empty()) {
+    if depth != q.dimensions.len() && !(depth == 1 && q.dimensions.len() > 1) {
         return Err(unexpected(
             "a series' `dimensions` does not match the requested dimensions",
         ));
@@ -291,16 +315,22 @@ pub fn bytime_to_table(
     };
 
     // bytime's `total_rows` counts time intervals, not series (live probe), so the only sign of
-    // left-out series is a full `top_keys`.
+    // left-out series is a full `top_keys`; without dimensions there is one series and no top.
     let shown = series.len();
-    let cut = shown as u64 >= u64::from(top);
-    let count = if cut {
-        (
+    let cut = !q.dimensions.is_empty() && shown as u64 >= u64::from(top);
+    let count = match (cut, top >= TOP_KEYS_MAX) {
+        (false, _) => (format!("series {shown}"), false),
+        (true, false) => (
             format!("series {shown} — the top {top}, more may exist: add --top"),
             true,
-        )
-    } else {
-        (format!("series {shown}"), false)
+        ),
+        (true, true) => (
+            format!(
+                "series {shown} — the top {top}, more may exist: narrow the filter \
+                 ({TOP_KEYS_MAX} is the most --top takes)"
+            ),
+            true,
+        ),
     };
     let (mut footer, mut warnings) = footer(body, count);
     if depth < q.dimensions.len() {
@@ -343,30 +373,49 @@ fn axis(body: &Value, group: Group) -> Result<Vec<String>, AppError> {
         .collect()
 }
 
+/// An exact `total_rows` is the interval count; present per-interval `totals` (not collapsed)
+/// are one array of interval values per metric.
+fn check_axis_counts(body: &Value, metrics: usize, intervals: usize) -> Result<(), AppError> {
+    if body["total_rows_rounded"] != Value::Bool(true)
+        && let Some(total) = body.get("total_rows").and_then(Value::as_u64)
+        && total != intervals as u64
+    {
+        return Err(unexpected("`total_rows` does not match `time_intervals`"));
+    }
+    if body["totals_collapsed"] != Value::Bool(true)
+        && let Some(totals) = body.get("totals").and_then(Value::as_array)
+        && !totals.is_empty()
+    {
+        let fits = totals.len() == metrics
+            && totals.iter().all(|t| {
+                t.as_array()
+                    .is_some_and(|v| v.len() == intervals && v.iter().all(is_value))
+            });
+        if !fits {
+            return Err(unexpected("`totals` does not match `time_intervals`"));
+        }
+    }
+    Ok(())
+}
+
 /// A `YYYY-MM-DD` date written exactly that way.
 fn canonical_date(s: &str) -> Option<NaiveDate> {
     let date = NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()?;
     (s.len() == 10 && date.format("%Y-%m-%d").to_string() == s).then_some(date)
 }
 
-/// An interval start as a label: its date, plus the hour (00–23) for `group=hour`.
+/// An interval start as a label, in the forms seen live only: `YYYY-MM-DD`, and for
+/// `group=hour` `YYYY-MM-DD HH:00:00` (labelled `YYYY-MM-DD HH:00`).
 fn label(start: &str, group: Group) -> Option<String> {
-    let date = start.get(..10)?;
-    canonical_date(date)?;
     if group != Group::Hour {
-        return Some(date.to_string());
+        return canonical_date(start).map(|_| start.to_string());
     }
-    let sep = start.get(10..11)?;
-    // The time is `HH`, `HH:MM` or `HH:MM:SS` with a two-digit hour 00–23.
-    let time = start.get(11..)?;
-    let hour = time.get(..2)?;
-    let valid = (sep == " " || sep == "T")
+    let (date, time) = start.split_once(' ')?;
+    canonical_date(date)?;
+    let hour = time.strip_suffix(":00:00")?;
+    let valid = hour.len() == 2
         && hour.bytes().all(|b| b.is_ascii_digit())
-        && hour.parse::<u8>().is_ok_and(|h| h < 24)
-        && (time.len() == 2
-            || ["%H:%M", "%H:%M:%S"]
-                .iter()
-                .any(|f| NaiveTime::parse_from_str(time, f).is_ok() && time.as_bytes()[2] == b':'));
+        && hour.parse::<u8>().is_ok_and(|h| h < 24);
     valid.then(|| format!("{date} {hour}:00"))
 }
 
@@ -486,16 +535,16 @@ mod tests {
             axis(&hours, Group::Hour).unwrap(),
             ["2026-12-10 07:00", "2026-12-10 23:00"]
         );
+        // An hourly start is not a day start.
+        assert!(axis(&hours, Group::Day).is_err());
         assert_eq!(
-            axis(&hours, Group::Day).unwrap(),
-            ["2026-12-10", "2026-12-10"]
+            axis(
+                &pairs(&[("2026-12-09 23:00:00", "2026-12-09 23:59:59")]),
+                Group::Hour
+            )
+            .unwrap(),
+            ["2026-12-09 23:00"]
         );
-        for start in ["2026-12-09T23:00:00", "2026-12-09 23:00", "2026-12-09 23"] {
-            assert!(
-                axis(&pairs(&[(start, start)]), Group::Hour).is_ok(),
-                "{start}"
-            );
-        }
     }
 
     #[test]
@@ -529,9 +578,41 @@ mod tests {
             "2026-12-09 24:00:00",
             "2026-12-09",
             "2026-12-09 x7:00:00",
+            "2026-12-09 12:1:3",
+            "2026-12-09 12:34:56",
+            "2026-12-09 12:00",
+            "2026-12-09 12",
+            "2026-12-09T12:00:00",
+            "2026-12-09 12:00:00Z",
         ] {
             assert!(bad(json!([[start, start]]), Group::Hour), "{start}");
         }
+        // Day, week and month starts are bare dates.
+        for start in [
+            "2026-12-099",
+            "2026-12-09 00:00:00",
+            "2026-12-09T00:00:00",
+            " 2026-12-09",
+        ] {
+            for group in [Group::Day, Group::Week, Group::Month] {
+                assert!(bad(json!([[start, start]]), group), "{start}");
+            }
+        }
+    }
+
+    #[test]
+    fn axis_counts_must_agree() {
+        let check = |body: Value| check_axis_counts(&body, 1, 2);
+        assert!(check(json!({"total_rows": 2, "totals": [[1, 2]]})).is_ok());
+        assert!(check(json!({"total_rows": 3})).is_err());
+        // A rounded count says nothing exact.
+        assert!(check(json!({"total_rows": 3, "total_rows_rounded": true})).is_ok());
+        assert!(check(json!({"totals": [[1, 2, 3]]})).is_err());
+        assert!(check(json!({"totals": [[1, 2], [3, 4]]})).is_err());
+        assert!(check(json!({"totals": [[1, "2"]]})).is_err());
+        assert!(check(json!({"totals": [1, 2]})).is_err());
+        assert!(check(json!({"totals": [[1, 2, 3]], "totals_collapsed": true})).is_ok());
+        assert!(check(json!({"totals": []})).is_ok());
     }
 
     #[test]

@@ -1,2 +1,5 @@
 * text=auto
 scripts/hooks/* text eol=lf
+# Embedded with include_str!: a CRLF checkout would change what the binary prints.
+src/guide.md text eol=lf
+data/*.tsv text eol=lf

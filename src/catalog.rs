@@ -714,7 +714,8 @@ mod tests {
                 && v.chars().enumerate().all(|(i, c)| match i {
                     4 | 7 => c == '-',
                     _ => c.is_ascii_digit(),
-                });
+                })
+                && chrono::NaiveDate::parse_from_str(v, "%Y-%m-%d").is_ok();
             assert!(date, "verified must be YYYY-MM-DD: {v}");
         }
         assert!(rows(LOGS, 5).all(|r| r[4] == "0" || r[4] == "1"));

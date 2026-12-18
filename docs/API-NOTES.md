@@ -40,9 +40,18 @@ endpoint, all through the CLI.
 
 ## Reporting — probed 2026-12-19
 
-Host `https://api.appmetrica.yandex.ru`, a token with the `appmetrica:read` scope, one-day
-periods, `limit=1` for the id checks. 182 requests in total (including the CLI's automatic
-retries of HTTP 503), all GET through the CLI or a read-only local comparison.
+Host `https://api.appmetrica.yandex.ru`, a token with the `appmetrica:read` scope, all GET.
+
+- **Probes 2 and 3 (bounded):** one day (`2026-12-17`); the id checks with `limit=1`
+  (`/stat/v1/data`), the `time_intervals` check as two bytime requests with `top_keys=1`
+  (`group=day` and `group=hour`).
+- **Additional checks, beyond those bounds:** two one-day `limit=20` requests saved as shape
+  samples (`/data`, `/drilldown`); two two-day bytime requests with `top_keys` 2 and 3, to see
+  what `total_rows` counts; and a seven-day comparison of four queries against a second,
+  independent client, plus one helper report and one raw bytime body for a failure it exposed.
+- **Count:** the probe runner recorded 182 attempts: 146 calls, plus 3 extra for each of the 12
+  calls that failed with HTTP 503 after the CLI's retries. A call whose retries then succeeded
+  is counted once, so the real number of HTTP requests can be slightly higher.
 
 ### Response shapes
 
@@ -56,15 +65,20 @@ retries of HTTP 503), all GET through the CLI or a read-only local comparison.
   string pairs, one per interval, in the same order as each series' values. Day:
   `["YYYY-MM-DD","YYYY-MM-DD"]`; hour: `["YYYY-MM-DD HH:00:00","YYYY-MM-DD HH:59:59"]`. Week
   and month were not probed. The CLI labels the time axis from the interval starts only (the
-  computed-from-dates path was removed); a body without `time_intervals` is an unexpected
-  response (exit 7).
+  computed-from-dates path was removed) and accepts only these two start forms; a body without
+  `time_intervals`, or with another start form, is an unexpected response (exit 7).
 - **bytime `total_rows` counts time intervals, not series:** 1 series over 1 day → 1, 1 series
   over 24 hours → 24, 2 and 3 series over 2 days → 2. The number of series left out by
-  `top_keys` is therefore not in the body, and `top_keys` is not echoed in `query`.
+  `top_keys` is therefore not in the body, and `top_keys` is not echoed in `query`. The CLI
+  checks an exact (not rounded) `total_rows` against the number of intervals instead, and warns
+  `series N — the top N, more may exist` when as many series came back as `--top` asked for
+  (default 7; the reference gives no maximum and the CLI takes at most 30, untested live).
 - **bytime splits by the first dimension only:** with two dimensions requested, every series
   carried one dimension object (the first dimension's value) while `query.dimensions` echoed
-  both. The CLI renders the split it got and says so in the footer
-  (`split by <dim> only: the API returned 1 of 2 dimensions`, kept under `-q`).
+  both, in the requested order. The CLI accepts exactly this fallback (first dimension only, echo
+  in the requested order) or the full split, renders it and says so in the footer
+  (`split by <dim> only: the API returned 1 of 2 dimensions`, kept under `-q`); any other width
+  or a different echo is an unexpected response (exit 7).
 - Dimension objects: free-text dimensions (`eventLabel`, `paramsLevel1`) came as
   `{"name":string,"comment":null}` with no `id`; enumerations (`operatingSystemInfo`) as
   `{"id":string,"name":string}`. Drilldown accepted the `name` in `parent_id` for a dimension
@@ -73,8 +87,10 @@ retries of HTTP 503), all GET through the CLI or a read-only local comparison.
   `limit`/`offset` (not for bytime), `group`, and about twenty settings with their defaults
   (`currency`, `quantile`, `inactivity_window`, `event_attribution`, …; bytime adds
   `auto_group_type`). Unsent `filters`/`timezone` were absent.
-- In every probed body `total_rows_rounded` was `false`, `sampled` was `false` with
-  `sample_share` 1 (also without `accuracy`), and `data_lag` was 0.
+- In the four saved sample bodies (`/data`, `/drilldown`, bytime by day and by hour, sent
+  without `accuracy`) `total_rows_rounded` was `false`, `sampled` was `false` with
+  `sample_share` 1, and `data_lag` was 0; the four comparison queries (with `accuracy=full`)
+  were not sampled either. The id-check bodies were not kept, so this says nothing about them.
 - Errors: HTTP 400 with the message in Russian when no `lang` is sent, the code inside the text,
   e.g. `Неверно указана метрика, значение: ym:ce:events, код ошибки: 4002`.
 

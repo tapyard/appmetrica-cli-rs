@@ -357,6 +357,12 @@ fn series_malformed_interval_pair_exit_7() {
     let mut body = r#gen::bytime(12, &[], &[ALL], 1, "day", &DAYS[..2], true);
     body["time_intervals"][0] = json!(["2026-12-09"]);
     assert_unexpected(&body, &["-m", ALL]);
+    // A day start is exactly `YYYY-MM-DD`.
+    for bad in ["2026-12-099", "2026-12-09 00:00:00"] {
+        let mut body = r#gen::bytime(12, &[], &[ALL], 1, "day", &DAYS[..2], true);
+        body["time_intervals"][0] = json!([bad, "2026-12-09"]);
+        assert_unexpected(&body, &["-m", ALL]);
+    }
 }
 
 #[test]
@@ -368,6 +374,9 @@ fn series_malformed_interval_hour_exit_7() {
         "2026-12-09",
         "2026-12-09 123:00:00",
         "2026-12-09 024:00:00",
+        "2026-12-09 12:1:3",
+        "2026-12-09 12:34:56",
+        "2026-12-09 08:00",
     ] {
         let mut body = r#gen::bytime(13, &[], &[ALL], 1, "hour", &hours, true);
         body["time_intervals"][1] = json!([bad, "2026-12-09 08:59:59"]);
@@ -484,5 +493,77 @@ fn series_full_top_warns() {
             "# {} | split by eventLabel only: the API returned 1 of 2 dimensions",
             cut(2)
         )
+    );
+}
+
+#[test]
+fn series_axis_must_match_exact_counts() {
+    // An exact `total_rows` (intervals) longer than the axis: an interval is missing.
+    let mut short = r#gen::bytime(18, &[EVENTS], &[ALL], 1, "day", &DAYS[..1], true);
+    short["total_rows"] = json!(2);
+    assert_unexpected(&short, &["-m", ALL, "-d", EVENTS]);
+    // Per-interval totals longer than the axis.
+    let mut totals = r#gen::bytime(18, &[EVENTS], &[ALL], 1, "day", &DAYS[..1], true);
+    totals["totals"] = json!([[1, 2]]);
+    assert_unexpected(&totals, &["-m", ALL, "-d", EVENTS]);
+    // A rounded count is not an interval count; collapsed totals are not per interval.
+    let mut fine = r#gen::bytime(18, &[EVENTS], &[ALL], 1, "day", &DAYS[..1], true);
+    fine["total_rows"] = json!(5000);
+    fine["total_rows_rounded"] = json!(true);
+    fine["totals"] = json!([[1, 2]]);
+    fine["totals_collapsed"] = json!(true);
+    run(&fine, &["-m", ALL, "-d", EVENTS]);
+}
+
+#[test]
+fn series_contradictory_dimension_echo_exit_7() {
+    for metrics in [ALL, "ym:ce:allEvents,ym:ce:users"] {
+        let ids: Vec<&str> = metrics.split(',').collect();
+        // The echo says the series are keyed by OS first; we asked for the event first.
+        let mut reversed = r#gen::bytime(19, &[OS, EVENTS], &ids, 2, "day", &DAYS, true);
+        first_dimension_only(&mut reversed);
+        assert_unexpected(&reversed, &["-m", metrics, "-d", TWO_DIMS]);
+        let mut full = r#gen::bytime(19, &[OS, EVENTS], &ids, 2, "day", &DAYS, true);
+        full["query"]["dimensions"] = json!([OS, EVENTS]);
+        assert_unexpected(&full, &["-m", metrics, "-d", TWO_DIMS]);
+    }
+    // Only the first-dimension fallback is known: two of three is not.
+    let three = "ym:ce:eventLabel,ym:ce:operatingSystemInfo,ym:ce:appVersionDetails";
+    let dims = [EVENTS, OS, "ym:ce:appVersionDetails"];
+    let mut two_of_three = r#gen::bytime(19, &dims, &[ALL], 2, "day", &DAYS, true);
+    for row in two_of_three["data"].as_array_mut().unwrap() {
+        row["dimensions"].as_array_mut().unwrap().truncate(2);
+    }
+    assert_unexpected(&two_of_three, &["-m", ALL, "-d", three]);
+    let mut one_of_three = r#gen::bytime(19, &dims, &[ALL], 2, "day", &DAYS, true);
+    first_dimension_only(&mut one_of_three);
+    let (out, _) = run(&one_of_three, &["-m", ALL, "-d", three]);
+    assert!(
+        footer(&out).contains("split by eventLabel only: the API returned 1 of 3 dimensions"),
+        "{out}"
+    );
+}
+
+#[test]
+fn series_top_ceiling_and_no_dimensions() {
+    let home = TempDir::new().unwrap();
+    for top in ["0", "31", "100"] {
+        cli("http://127.0.0.1:9", &home)
+            .args(["series", "--app", "1234567", "-m", ALL, "--top", top])
+            .assert()
+            .code(2);
+    }
+    let body = r#gen::bytime(20, &[EVENTS], &[ALL], 30, "day", &DAYS, true);
+    let (out, _) = run(&body, &["-m", ALL, "-d", EVENTS, "--top", "30", "-q"]);
+    assert_eq!(
+        footer(&out),
+        "# series 30 — the top 30, more may exist: narrow the filter (30 is the most --top takes)"
+    );
+    // Without dimensions the one series is the whole aggregate.
+    let total = r#gen::bytime(20, &[], &[ALL], 1, "day", &DAYS, true);
+    let (out, _) = run(&total, &["-m", ALL, "--top", "1"]);
+    assert_eq!(
+        footer(&out),
+        "# series 1 | period 2026-12-09..2026-12-11 | accuracy full"
     );
 }
