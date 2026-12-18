@@ -1,0 +1,238 @@
+mod support;
+
+use serde_json::json;
+use support::{Fake, Reply, TOKEN, cli, config_dir, text};
+use tempfile::TempDir;
+
+const FILE_TOKEN: &str = "file-token-value";
+
+fn write_token_file(home: &TempDir, json: &serde_json::Value) -> std::path::PathBuf {
+    let dir = config_dir(home);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("token.json");
+    std::fs::write(&path, json.to_string()).unwrap();
+    path
+}
+
+fn ok_apps() -> Reply {
+    Reply::json(200, &json!({"applications": []}))
+}
+
+fn assert_access_check(fake: &Fake, token: &str) {
+    let reqs = fake.requests();
+    assert_eq!(reqs.len(), 1, "{reqs:?}");
+    assert_eq!(reqs[0].method, "GET");
+    assert_eq!(reqs[0].path, "/management/v1/applications");
+    assert!(reqs[0].query.is_empty());
+    assert_eq!(
+        reqs[0].header("authorization"),
+        Some(format!("OAuth {token}").as_str())
+    );
+}
+
+#[test]
+fn env_wins_over_file() {
+    let home = TempDir::new().unwrap();
+    write_token_file(&home, &json!({"access_token": FILE_TOKEN}));
+    let fake = Fake::start(vec![ok_apps()]);
+    let out = cli(&fake.url(), &home)
+        .args(["auth", "status"])
+        .assert()
+        .success();
+    let stdout = text(&out.get_output().stdout);
+    assert!(stdout.contains("source: env\n"), "{stdout}");
+    assert!(stdout.contains("access: ok\n"), "{stdout}");
+    assert_access_check(&fake, TOKEN);
+}
+
+#[test]
+fn file_used_when_env_absent() {
+    let home = TempDir::new().unwrap();
+    let path = write_token_file(
+        &home,
+        &json!({"access_token": FILE_TOKEN, "scope": "appmetrica:read", "expires_at": 4_102_444_800i64}),
+    );
+    let fake = Fake::start(vec![ok_apps()]);
+    let out = cli(&fake.url(), &home)
+        .env_remove("APPMETRICA_TOKEN")
+        .args(["auth", "status"])
+        .assert()
+        .success();
+    let stdout = text(&out.get_output().stdout);
+    assert_eq!(
+        stdout,
+        format!(
+            "source: file {}\nscope: appmetrica:read\nexpires: 2100-01-01\naccess: ok\n",
+            path.display()
+        )
+    );
+    assert_access_check(&fake, FILE_TOKEN);
+}
+
+#[test]
+fn no_token_is_exit_3_with_hint() {
+    let home = TempDir::new().unwrap();
+    let fake = Fake::start(vec![]);
+    let out = cli(&fake.url(), &home)
+        .env_remove("APPMETRICA_TOKEN")
+        .args(["get", "/management/v1/applications"])
+        .assert()
+        .code(3);
+    assert_eq!(
+        text(&out.get_output().stderr),
+        "error: token: no token\nhint: set APPMETRICA_TOKEN or run: appmetrica-cli-rs auth set\n"
+    );
+    assert!(fake.requests().is_empty());
+}
+
+#[test]
+fn invalid_token_file_is_exit_2_naming_path() {
+    let home = TempDir::new().unwrap();
+    let dir = config_dir(&home);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("token.json"), format!("{{{FILE_TOKEN}")).unwrap();
+    let fake = Fake::start(vec![]);
+    let out = cli(&fake.url(), &home)
+        .env_remove("APPMETRICA_TOKEN")
+        .args(["auth", "status"])
+        .assert()
+        .code(2);
+    let stderr = text(&out.get_output().stderr);
+    assert!(stderr.contains("token.json"), "{stderr}");
+    assert!(!stderr.contains(FILE_TOKEN), "{stderr}");
+    assert!(fake.requests().is_empty());
+}
+
+#[test]
+fn auth_set_writes_0600_and_never_echoes() {
+    let home = TempDir::new().unwrap();
+    let path = config_dir(&home).join("token.json");
+    for _ in 0..2 {
+        let out = cli("http://127.0.0.1:1", &home)
+            .env_remove("APPMETRICA_TOKEN")
+            .args(["auth", "set"])
+            .write_stdin(format!("  {FILE_TOKEN} \r\nsecond line\n"))
+            .assert()
+            .success();
+        let stdout = text(&out.get_output().stdout);
+        let stderr = text(&out.get_output().stderr);
+        assert_eq!(stdout, format!("token saved to {}\n", path.display()));
+        assert!(!stdout.contains(FILE_TOKEN) && !stderr.contains(FILE_TOKEN));
+        let stored: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(stored["access_token"], FILE_TOKEN);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode();
+            assert_eq!(mode(&path) & 0o777, 0o600);
+            assert_eq!(mode(path.parent().unwrap()) & 0o777, 0o700);
+            // The second round proves an existing, looser file is tightened.
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+    }
+}
+
+#[test]
+fn auth_set_empty_stdin_is_exit_2() {
+    let home = TempDir::new().unwrap();
+    cli("http://127.0.0.1:1", &home)
+        .args(["auth", "set"])
+        .write_stdin(" \r\n")
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("error: usage: no token on stdin"));
+    assert!(!config_dir(&home).join("token.json").exists());
+}
+
+#[test]
+fn auth_status_never_prints_token() {
+    let home = TempDir::new().unwrap();
+    let soon = chrono::Utc::now().timestamp() + 10 * 86_400 + 3600;
+    write_token_file(
+        &home,
+        &json!({"access_token": FILE_TOKEN, "expires_at": soon}),
+    );
+    // The API echoes the token back; it must still not reach the terminal.
+    let fake = Fake::start(vec![Reply::json(
+        200,
+        &json!({"applications": [], "note": format!("OAuth {FILE_TOKEN}")}),
+    )]);
+    let out = cli(&fake.url(), &home)
+        .env_remove("APPMETRICA_TOKEN")
+        .args(["auth", "status"])
+        .assert()
+        .success();
+    let stdout = text(&out.get_output().stdout);
+    let stderr = text(&out.get_output().stderr);
+    assert!(!stdout.contains(FILE_TOKEN) && !stderr.contains(FILE_TOKEN));
+    assert!(stdout.contains("scope: unknown\n"), "{stdout}");
+    assert_eq!(stderr, "warning: token expires in 10 days\n");
+    assert_access_check(&fake, FILE_TOKEN);
+
+    // `-q` silences the warning.
+    let fake = Fake::start(vec![ok_apps()]);
+    cli(&fake.url(), &home)
+        .env_remove("APPMETRICA_TOKEN")
+        .args(["auth", "status", "-q"])
+        .assert()
+        .success()
+        .stderr("");
+}
+
+#[test]
+fn auth_status_401_is_exit_3() {
+    let home = TempDir::new().unwrap();
+    let fake = Fake::start(vec![Reply::json(
+        401,
+        &json!({"message": "Invalid oauth_token"}),
+    )]);
+    let out = cli(&fake.url(), &home)
+        .args(["auth", "status"])
+        .assert()
+        .code(3);
+    assert_eq!(
+        text(&out.get_output().stdout),
+        "source: env\nscope: unknown\nexpires: unknown\n"
+    );
+    let stderr = text(&out.get_output().stderr);
+    assert!(
+        stderr.contains("error: token: HTTP 401: Invalid oauth_token"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("hint: appmetrica-cli-rs auth status"),
+        "{stderr}"
+    );
+    assert_access_check(&fake, TOKEN);
+}
+
+#[test]
+fn auth_logout_removes_file_and_tolerates_absence() {
+    let home = TempDir::new().unwrap();
+    let path = write_token_file(&home, &json!({"access_token": FILE_TOKEN}));
+    cli("http://127.0.0.1:1", &home)
+        .args(["auth", "logout"])
+        .assert()
+        .success()
+        .stdout(format!("token removed from {}\n", path.display()));
+    assert!(!path.exists());
+    cli("http://127.0.0.1:1", &home)
+        .args(["auth", "logout"])
+        .assert()
+        .success()
+        .stdout(format!("no token file at {}\n", path.display()));
+}
+
+#[test]
+fn auth_login_prints_manual_steps() {
+    let home = TempDir::new().unwrap();
+    cli("http://127.0.0.1:1", &home)
+        .args(["auth", "login"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("appmetrica:read"))
+        .stdout(predicates::str::contains("https://oauth.yandex.ru/"))
+        .stdout(predicates::str::contains("appmetrica-cli-rs auth set"));
+}
