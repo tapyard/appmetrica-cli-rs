@@ -22,6 +22,45 @@ pub struct Cli {
     pub command: Command,
 }
 
+impl Cli {
+    /// Parses the command line; `-m`/`-d` lists are split on commas outside `{'…'}` fills.
+    pub fn parse_args() -> Cli {
+        let mut cli = Cli::parse();
+        let query = match &mut cli.command {
+            Command::Report(a) => Some(&mut a.query),
+            Command::Series(a) => Some(&mut a.query),
+            Command::Drill(a) => Some(&mut a.query),
+            _ => None,
+        };
+        if let Some(q) = query {
+            q.metrics = split_ids(&q.metrics);
+            q.dimensions = split_ids(&q.dimensions);
+        }
+        cli
+    }
+}
+
+/// Splits each value on commas, except inside a `{'…'}` fill, whose payload may hold commas.
+pub fn split_ids(values: &[String]) -> Vec<String> {
+    let mut ids = Vec::new();
+    for value in values {
+        let (mut start, mut in_fill) = (0, false);
+        let b = value.as_bytes();
+        for i in 0..b.len() {
+            if in_fill {
+                in_fill = !(b[i] == b'}' && i > 0 && b[i - 1] == b'\'');
+            } else if b[i..].starts_with(b"{'") {
+                in_fill = true;
+            } else if b[i] == b',' {
+                ids.push(value[start..i].to_string());
+                start = i + 1;
+            }
+        }
+        ids.push(value[start..].to_string());
+    }
+    ids
+}
+
 #[derive(Args)]
 pub struct Global {
     /// Application id (or APPMETRICA_APP, or default_app in config.toml)
@@ -102,13 +141,10 @@ Examples:
   appmetrica-cli-rs drill --app 1234567 -m ym:ce:allEvents -d ym:ce:eventLabel,ym:ce:paramsLevel1 --parent-id '[\"Purchase_\"]'")]
     Drill(DrillArgs),
     /// Offline list of metric and dimension ids, or of Logs tables and fields
-    #[command(
-        args_conflicts_with_subcommands = true,
-        after_help = "\
+    #[command(after_help = "\
 Examples:
   appmetrica-cli-rs catalog cr --grep version
-  appmetrica-cli-rs catalog logs events"
-    )]
+  appmetrica-cli-rs catalog logs events")]
     Catalog(CatalogArgs),
     /// Offline usage guide: ids, filters, recipes, exit codes
     #[command(after_help = "\
@@ -138,16 +174,10 @@ Examples:
 #[derive(Args)]
 pub struct QueryArgs {
     /// Metric ids, comma-separated (e.g. ym:ce:allEvents,ym:ce:devices)
-    #[arg(
-        short,
-        long,
-        value_name = "IDS",
-        value_delimiter = ',',
-        required = true
-    )]
+    #[arg(short, long, value_name = "IDS", required = true)]
     pub metrics: Vec<String>,
     /// Dimension ids, comma-separated (e.g. ym:ce:eventLabel)
-    #[arg(short, long, value_name = "IDS", value_delimiter = ',')]
+    #[arg(short, long, value_name = "IDS")]
     pub dimensions: Vec<String>,
     /// Filter expression, sent verbatim (e.g. "ym:ce:eventLabel=@'Video_'")
     #[arg(short, long, value_name = "EXPR")]
@@ -355,6 +385,19 @@ mod tests {
     #[test]
     fn cli_is_consistent() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn ids_split_outside_fills() {
+        let v = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(split_ids(&v(&["a,b", "c"])), v(&["a", "b", "c"]));
+        assert_eq!(
+            split_ids(&v(&["ym:ce2:sumParamValues{'a,b'},ym:ce:allEvents"])),
+            v(&["ym:ce2:sumParamValues{'a,b'}", "ym:ce:allEvents"])
+        );
+        assert_eq!(split_ids(&v(&["a,,b"])), v(&["a", "", "b"]));
+        // An unclosed fill keeps the rest together.
+        assert_eq!(split_ids(&v(&["x{'a,b"])), v(&["x{'a,b"]));
     }
 
     #[test]

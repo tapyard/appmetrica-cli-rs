@@ -13,9 +13,14 @@ struct Run {
 }
 
 fn run(reply: Reply, args: &[&str]) -> Run {
+    run_with_token(TOKEN, reply, args)
+}
+
+fn run_with_token(token: &str, reply: Reply, args: &[&str]) -> Run {
     let home = TempDir::new().unwrap();
     let fake = Fake::start(vec![reply]);
     let out = cli(&fake.url(), &home)
+        .env("APPMETRICA_TOKEN", token)
         .args(["--app", "1234567"])
         .args(args)
         .output()
@@ -299,4 +304,166 @@ fn catalog_miss_on_valid_id_still_prints_numbers() {
     assert_eq!(lines.next(), Some("crashesNew"));
     let value = lines.next().unwrap();
     assert!(!value.is_empty() && value.parse::<f64>().is_ok(), "{value}");
+}
+
+/// A synthetic token whose leading part is one long word, so a split would print most of it.
+const LONG_TOKEN: &str = "SYNTHabcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH-X";
+
+/// No 8-character piece of `secret` appears in `out`.
+fn assert_no_piece(secret: &str, out: &str) {
+    for i in 0..=secret.len() - 8 {
+        let piece = &secret[i..i + 8];
+        assert!(!out.contains(piece), "`{piece}` leaked: {out}");
+    }
+}
+
+#[test]
+fn token_across_the_clip_boundary_is_redacted() {
+    // The token starts just before the 200-character display bound of the nested message.
+    let message = format!("{} {LONG_TOKEN} value: ym:ce:events", "x".repeat(180));
+    let r = run_with_token(
+        LONG_TOKEN,
+        rejected(&message),
+        &["report", "-m", "ym:ce:allEvents"],
+    );
+    assert_eq!(r.code, Some(4));
+    assert_no_piece(LONG_TOKEN, &(r.stdout + &r.stderr));
+    assert!(r.stderr.contains("<redacted>"), "{}", r.stderr);
+    // The id after the bound still yields the hint.
+    assert!(
+        r.stderr.ends_with("hint: nearest: ym:ce:allEvents\n"),
+        "{}",
+        r.stderr
+    );
+}
+
+#[test]
+fn token_inside_a_filter_id_is_redacted() {
+    let filter = format!("ym:ce:{LONG_TOKEN}=='x'");
+    let r = run_with_token(
+        LONG_TOKEN,
+        ok_body(&["ym:ce:allEvents"]),
+        &["report", "-m", "ym:ce:allEvents", "-f", &filter],
+    );
+    assert_eq!(r.code, Some(0), "{}", r.stderr);
+    assert!(
+        r.stderr
+            .starts_with("warning: ym:ce:<redacted> is not in the catalog"),
+        "{}",
+        r.stderr
+    );
+    assert_no_piece(LONG_TOKEN, &(r.stdout + &r.stderr));
+    // The wire value is unchanged.
+    assert_eq!(sent(&r.fake, "filters").as_deref(), Some(filter.as_str()));
+}
+
+#[test]
+fn hint_uses_the_full_400_text() {
+    // An unknown id beyond the display bound still gets its hint.
+    let long = format!("{}; value: ym:ce:eventLabell", "y".repeat(190));
+    let r = run(rejected(&long), &["report", "-m", "ym:ce:allEvents"]);
+    assert_eq!(r.code, Some(4));
+    assert!(
+        r.stderr.ends_with("hint: nearest: ym:ce:eventLabel\n"),
+        "{}",
+        r.stderr
+    );
+    assert!(
+        !r.stderr.contains("eventLabell"),
+        "display stays clipped: {}",
+        r.stderr
+    );
+
+    // A known id cut by the bound, or followed by `:`, is not a miss.
+    for message in [
+        format!("{} ym:ce:allEvents", "x".repeat(190)),
+        "Bad value for ym:ce:allEvents: expected a number".to_string(),
+    ] {
+        let r = run(rejected(&message), &["report", "-m", "ym:ce:allEvents"]);
+        assert_eq!(r.code, Some(4));
+        assert!(!r.stderr.contains("hint:"), "{}", r.stderr);
+    }
+
+    // Only a 400 gets the hint.
+    let r = run(
+        Reply::json(404, &json!({"message": "Unknown path ym:ce:events"})),
+        &["report", "-m", "ym:ce:allEvents"],
+    );
+    assert_eq!(r.code, Some(4));
+    assert_eq!(
+        r.stderr,
+        "error: api: HTTP 404: Unknown path ym:ce:events\n"
+    );
+}
+
+#[test]
+fn braced_comma_stays_in_one_id() {
+    let fill = "ym:ce2:sumParamValues{'a,b'}";
+    let body = r#gen::report(2, &[], &[fill, "ym:ce:allEvents"], 1, false);
+    let r = run(
+        Reply::json(200, &body),
+        &["report", "-m", &format!("{fill},ym:ce:allEvents")],
+    );
+    assert_eq!(r.code, Some(0), "{}", r.stderr);
+    assert_eq!(r.stderr, "");
+    assert_eq!(
+        r.stdout.lines().next(),
+        Some("sumParamValues{'a,b'}\tallEvents")
+    );
+    assert_eq!(
+        sent(&r.fake, "metrics"),
+        Some(format!("{fill},ym:ce:allEvents"))
+    );
+}
+
+#[test]
+fn dimension_filter_from_another_namespace_goes_out_unchanged() {
+    let filter = "ym:ge:regionCountry=='DE'";
+    let r = run(
+        ok_body(&["ym:ce:allEvents"]),
+        &["report", "-m", "ym:ce:allEvents", "-f", filter],
+    );
+    assert_eq!(r.code, Some(0), "{}", r.stderr);
+    assert_eq!(r.stderr, "");
+    assert_eq!(sent(&r.fake, "filters").as_deref(), Some(filter));
+}
+
+#[test]
+fn report_raw_filters_nested_secrets() {
+    const SENTINEL: &str = "SENTINELnestedsecret42";
+    let mut body = r#gen::report(3, &["ym:ce:eventLabel"], &["ym:ce:allEvents"], 2, false);
+    body["data"][0]["meta"] = json!({"import_token": SENTINEL, "note": "kept"});
+    let r = run(
+        Reply::json(200, &body),
+        &[
+            "report",
+            "-m",
+            "ym:ce:allEvents",
+            "-d",
+            "ym:ce:eventLabel",
+            "--raw",
+        ],
+    );
+    assert_eq!(r.code, Some(0), "{}", r.stderr);
+    assert!(!r.stdout.contains(SENTINEL) && !r.stderr.contains(SENTINEL));
+    let printed: Value = serde_json::from_str(&r.stdout).unwrap();
+    assert_eq!(printed["data"][0]["meta"]["import_token"], "<redacted>");
+    assert_eq!(printed["data"][0]["meta"]["note"], "kept");
+    for i in 0..2 {
+        assert_eq!(printed["data"][i]["metrics"], body["data"][i]["metrics"]);
+    }
+}
+
+#[test]
+fn control_characters_in_a_missed_id_are_escaped() {
+    let id = "ym:ce:bad\nerror: token: forged\u{1b}[31m";
+    let r = run(ok_body(&["ym:ce:allEvents"]), &["report", "-m", id]);
+    assert_eq!(r.stderr.lines().count(), 1, "{}", r.stderr);
+    assert!(!r.stderr.contains('\u{1b}'), "{}", r.stderr);
+    assert!(
+        r.stderr
+            .starts_with("warning: ym:ce:bad\\nerror: token: forged\\u{1b}[31m is not in"),
+        "{}",
+        r.stderr
+    );
 }

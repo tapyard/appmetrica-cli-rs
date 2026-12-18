@@ -16,7 +16,7 @@ fn offline(home: &TempDir) -> Command {
 }
 
 fn run_ok(args: &[&str]) -> String {
-    let home = TempDir::new().unwrap();
+    let home = broken_config_home();
     let out = offline(&home).args(args).output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
     assert_eq!(text(&out.stderr), "");
@@ -109,17 +109,56 @@ fn catalog_logs_events() {
 
 #[test]
 fn catalog_logs_unknown_table_exit_2() {
-    let home = TempDir::new().unwrap();
+    let home = broken_config_home();
+    // A credential pasted by mistake is never echoed.
+    let secret = "synthetic-credential-for-catalog-test";
     let out = offline(&home)
-        .args(["catalog", "logs", "no_such_table"])
+        .env("APPMETRICA_TOKEN", secret)
+        .args(["catalog", "logs", secret])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
     assert_eq!(text(&out.stdout), "");
     assert_eq!(
         text(&out.stderr),
-        "error: usage: unknown Logs table `no_such_table`\nhint: appmetrica-cli-rs catalog logs\n"
+        "error: usage: unknown Logs table\nhint: appmetrica-cli-rs catalog logs\n"
     );
+}
+
+#[test]
+fn catalog_logs_with_global_flags_anywhere() {
+    let tables = run_ok(&["catalog", "logs"]);
+    let tables_json = run_ok(&["catalog", "logs", "--json"]);
+    assert_eq!(run_ok(&["catalog", "--json", "logs"]), tables_json);
+    assert_eq!(run_ok(&["--json", "catalog", "logs"]), tables_json);
+    assert!(tables_json.starts_with("{\"columns\":[\"table\"]"));
+    let quiet = run_ok(&["catalog", "-q", "logs"]);
+    assert_eq!(quiet, run_ok(&["catalog", "logs", "-q"]));
+    assert!(quiet.starts_with("table\n") && !quiet.contains("# rows"));
+    assert!(tables.ends_with("# rows 13\n"));
+    assert_eq!(
+        run_ok(&["catalog", "--json", "logs", "events"]),
+        run_ok(&["catalog", "logs", "events", "--json"])
+    );
+
+    // A namespace or --grep with `logs` is a usage error, not a silent switch.
+    let home = TempDir::new().unwrap();
+    for args in [
+        &["catalog", "cr", "logs"][..],
+        &["catalog", "--grep", "x", "logs"],
+    ] {
+        let out = offline(&home).args(args).output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert_eq!(text(&out.stdout), "");
+    }
+}
+
+fn broken_config_home() -> TempDir {
+    let home = TempDir::new().unwrap();
+    let dir = home.path().join("appmetrica-cli-rs");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("config.toml"), "not = [valid").unwrap();
+    home
 }
 
 fn text(bytes: &[u8]) -> String {

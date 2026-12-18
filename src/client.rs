@@ -9,6 +9,7 @@ use ureq::Agent;
 use ureq::http::Response;
 use ureq::tls::TlsConfig;
 
+use crate::catalog;
 use crate::config::Settings;
 use crate::error::AppError;
 use crate::redact::{redact_secrets, redact_token};
@@ -96,13 +97,18 @@ impl Client {
                 ))),
                 401 | 403 => Err(AppError::token(format!(
                     "HTTP {status}: {}",
-                    api_message(&mut response)
+                    excerpt(&api_message(&mut response, &self.token))
                 ))
                 .with_hint("appmetrica-cli-rs auth status")),
-                _ => Err(AppError::api(format!(
-                    "HTTP {status}: {}",
-                    api_message(&mut response)
-                ))),
+                _ => {
+                    let message = api_message(&mut response, &self.token);
+                    let error = AppError::api(format!("HTTP {status}: {}", excerpt(&message)));
+                    // A rejected id is named in the full text, which the excerpt may cut.
+                    Err(match catalog::rejected_ids_hint(&message) {
+                        Some(hint) if status == 400 => error.with_hint(hint),
+                        _ => error,
+                    })
+                }
             };
         }
     }
@@ -132,8 +138,9 @@ fn parse_body(response: &mut Response<ureq::Body>) -> Result<Value, AppError> {
 }
 
 /// The API's `errors[].message` texts joined by `; ` (they name the rejected value), else its
-/// `message` field, else a short excerpt of the body; secrets filtered first.
-fn api_message(response: &mut Response<ureq::Body>) -> String {
+/// `message` field, else the body; whole, with secrets filtered and the token redacted, so that
+/// clipping later cannot split a secret.
+fn api_message(response: &mut Response<ureq::Body>, token: &str) -> String {
     let text = response
         .body_mut()
         .with_config()
@@ -158,9 +165,18 @@ fn api_message(response: &mut Response<ureq::Body>) -> String {
                 value.to_string()
             }
         }
-        Err(_) => text,
+        Err(_) => {
+            let mut value = Value::String(text);
+            redact_secrets(&mut value);
+            value.as_str().unwrap_or_default().to_string()
+        }
     };
-    // Server text may carry terminal escape sequences; only tabs survive among control chars.
+    redact_token(&message, token)
+}
+
+/// At most `EXCERPT_CHARS` of `message` for display. Server text may carry terminal escape
+/// sequences; only tabs survive among control chars.
+fn excerpt(message: &str) -> String {
     let excerpt: String = message
         .trim()
         .chars()

@@ -12,8 +12,17 @@ fn offline(home: &TempDir) -> Command {
     cmd
 }
 
-fn guide(args: &[&str]) -> String {
+/// A home whose config file is malformed: reading it would fail the command.
+fn broken_config_home() -> TempDir {
     let home = TempDir::new().unwrap();
+    let dir = home.path().join("appmetrica-cli-rs");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("config.toml"), "not = [valid").unwrap();
+    home
+}
+
+fn guide(args: &[&str]) -> String {
+    let home = broken_config_home();
     let out = offline(&home).arg("guide").args(args).output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
     text(&out.stdout)
@@ -59,18 +68,25 @@ fn guide_topic_filters() {
 
 #[test]
 fn guide_unknown_topic_exit_2() {
-    let home = TempDir::new().unwrap();
-    let out = offline(&home).args(["guide", "nope"]).output().unwrap();
+    let home = broken_config_home();
+    // A credential pasted by mistake is never echoed.
+    let secret = "synthetic-credential-for-guide-test";
+    let out = offline(&home)
+        .env("APPMETRICA_TOKEN", secret)
+        .args(["guide", secret])
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(2));
+    assert_eq!(text(&out.stdout), "");
     assert_eq!(
         text(&out.stderr),
-        "error: usage: unknown guide topic `nope`\nhint: topics: filters, logs, crashes, install\n"
+        "error: usage: unknown guide topic\nhint: topics: filters, logs, crashes, install\n"
     );
 }
 
 #[test]
 fn help_has_example() {
-    let home = TempDir::new().unwrap();
+    let home = broken_config_home();
     for path in [
         &[][..],
         &["auth"],

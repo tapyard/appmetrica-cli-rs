@@ -112,6 +112,21 @@ fn status_400_api_message_exit_4() {
 }
 
 #[test]
+fn token_split_by_the_excerpt_bound_is_redacted() {
+    // The token straddles the 200-character display bound of a nested message.
+    let message = format!("{} {TOKEN} tail", "x".repeat(192));
+    let (_, output) = run_get(vec![Reply::json(
+        400,
+        &json!({"errors": [{"message": message}], "message": "generic"}),
+    )]);
+    let all = text(&output.stdout) + &text(&output.stderr);
+    for i in 0..=TOKEN.len() - 6 {
+        assert!(!all.contains(&TOKEN[i..i + 6]), "{all}");
+    }
+    assert_exit(&output, 4, " <redact");
+}
+
+#[test]
 fn status_400_top_level_message_without_errors() {
     let (fake, output) = run_get(vec![Reply::json(
         400,

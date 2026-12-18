@@ -182,15 +182,13 @@ fn scan_ids(s: &str, skip_quoted: bool) -> Vec<&str> {
             quoted = true;
             i += 1;
         } else if b[i..].starts_with(b"ym:") && (i == 0 || !ident(b[i - 1])) {
-            let end = id_end(b, i + 3);
-            let id = &s[i..end];
-            let shaped = id[3..]
-                .split_once(':')
-                .is_some_and(|(ns, name)| !ns.is_empty() && !name.is_empty());
-            if shaped {
-                ids.push(id);
+            match id_end(b, i + 3) {
+                Some(end) => {
+                    ids.push(&s[i..end]);
+                    i = end;
+                }
+                None => i += 3,
             }
-            i = end.max(i + 3);
         } else {
             i += 1;
         }
@@ -198,11 +196,23 @@ fn scan_ids(s: &str, skip_quoted: bool) -> Vec<&str> {
     ids
 }
 
-/// End of an id starting before `j`: name characters and `:`, plus whole `<param>` and
-/// `{'value'}` parts (so a braced fill's quotes do not start a quoted string).
-fn id_end(b: &[u8], mut j: usize) -> usize {
+/// End of an id `ym:<ns>:<name>` whose namespace starts at `j`, or `None` when the text there
+/// is not id-shaped. The name is word characters plus whole `<param>` and `{'value'}` parts (so
+/// a braced fill's quotes do not start a quoted string); anything else, such as a trailing
+/// `:`, ends it.
+fn id_end(b: &[u8], mut j: usize) -> Option<usize> {
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    let ns_start = j;
+    while j < b.len() && b[j].is_ascii_alphanumeric() {
+        j += 1;
+    }
+    if j == ns_start || b.get(j) != Some(&b':') {
+        return None;
+    }
+    j += 1;
+    let name_start = j;
     loop {
-        while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_' || b[j] == b':') {
+        while j < b.len() && word(b[j]) {
             j += 1;
         }
         let rest = &b[j..];
@@ -226,9 +236,24 @@ fn id_end(b: &[u8], mut j: usize) -> usize {
         };
         match close {
             Some(len) => j += len,
-            None => return j,
+            None => return (j > name_start).then_some(j),
         }
     }
+}
+
+/// `nearest: <id>[, <id>]` for the ids in an API error text that the catalog does not know;
+/// `None` when every id there is known (or there is none).
+pub fn rejected_ids_hint(text: &str) -> Option<String> {
+    let mut near: Vec<&str> = Vec::new();
+    for id in ids_in_text(text) {
+        if lookup(id).is_none()
+            && let Some(n) = nearest(id)
+            && !near.contains(&n)
+        {
+            near.push(n);
+        }
+    }
+    (!near.is_empty()).then(|| format!("nearest: {}", near.join(", ")))
 }
 
 /// Entries in namespace `ns` (all when `None`) whose id, title or description contains `grep`
@@ -454,6 +479,19 @@ mod tests {
         assert_eq!(
             ids_in_text("Incorrectly specified metric, value: 'ym:ce:events'"),
             ["ym:ce:events"]
+        );
+        // Exactly two separators: punctuation after the name ends the id.
+        assert_eq!(
+            ids_in_text("Bad value for ym:ce:allEvents: expected; ym:ce:devices. ym:ce:x:y"),
+            ["ym:ce:allEvents", "ym:ce:devices", "ym:ce:x"]
+        );
+        assert_eq!(
+            rejected_ids_hint("Bad value for ym:ce:allEvents: expected a number"),
+            None
+        );
+        assert_eq!(
+            rejected_ids_hint("value: ym:ce:events; value: ym:ce:eventLabell; ym:ce:events"),
+            Some("nearest: ym:ce:allEvents, ym:ce:eventLabel".to_string())
         );
     }
 

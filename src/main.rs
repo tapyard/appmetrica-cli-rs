@@ -12,8 +12,6 @@ mod report;
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 
-use clap::Parser;
-
 use crate::auth::TokenSource;
 use crate::cli::{
     AppCommand, AuthCommand, CatalogArgs, CatalogCommand, Cli, Command, Global, LogsCommand,
@@ -46,7 +44,7 @@ impl Ctx {
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = Cli::parse_args();
     let mut ctx = Ctx {
         out: Vec::new(),
         token: None,
@@ -285,12 +283,12 @@ fn reporting(
     let client = ctx.client(&settings)?;
     // The token is resolved (warnings are redacted with it) and nothing is sent yet.
     let token = ctx.token.as_deref().unwrap_or("");
-    for warning in unknown_id_warnings(args, page) {
-        eprintln!("{}", redact_token(&warning, token));
+    for warning in unknown_id_warnings(args, page, token) {
+        eprintln!("{warning}");
     }
     let mut query = report::query(app, args, page);
     query.extend(extra);
-    let body = client.get_json(path, &query).map_err(nearest_hint)?;
+    let body = client.get_json(path, &query)?;
     let mode = Mode::from_flags(global.json, global.raw);
     let Report {
         mut table,
@@ -307,57 +305,59 @@ fn reporting(
 }
 
 /// One warning per distinct id of the request that the catalog does not know. They print even
-/// under `-q`: a wrong id silently yields wrong numbers.
-fn unknown_id_warnings(args: &QueryArgs, page: Option<&PageArgs>) -> Vec<String> {
-    let sort = page
-        .and_then(|p| p.sort.as_deref())
-        .map(|s| s.strip_prefix('-').unwrap_or(s));
-    let filter_ids = args.filters.as_deref().map(catalog::ids_in_filter);
-    let mut seen: Vec<&str> = Vec::new();
-    let ids = args
+/// under `-q`: a wrong id silently yields wrong numbers. Ids are taken from token-redacted copies
+/// of the arguments (a secret pasted into an id is never split, so never half-printed); the
+/// request itself sends the arguments unchanged. Control characters are shown escaped.
+fn unknown_id_warnings(args: &QueryArgs, page: Option<&PageArgs>, token: &str) -> Vec<String> {
+    let redact = |s: &str| redact_token(s, token);
+    let mut sources: Vec<String> = args
         .metrics
         .iter()
         .chain(&args.dimensions)
+        .map(|s| redact(s))
+        .collect();
+    if let Some(sort) = page.and_then(|p| p.sort.as_deref()) {
+        sources.push(redact(sort.strip_prefix('-').unwrap_or(sort)));
+    }
+    let filter = args.filters.as_deref().map(redact).unwrap_or_default();
+    let mut seen: Vec<&str> = Vec::new();
+    let ids = sources
+        .iter()
         .map(String::as_str)
-        .chain(sort)
-        .chain(filter_ids.into_iter().flatten());
+        .chain(catalog::ids_in_filter(&filter));
     for id in ids {
         if !id.is_empty() && !seen.contains(&id) && catalog::lookup(id).is_none() {
             seen.push(id);
         }
     }
     seen.into_iter()
-        .map(|id| match catalog::nearest(id) {
-            Some(near) => format!("warning: {id} is not in the catalog; nearest: {near}"),
-            None => format!("warning: {id} is not in the catalog"),
+        .map(|id| {
+            let line = match catalog::nearest(id) {
+                Some(near) => format!("warning: {id} is not in the catalog; nearest: {near}"),
+                None => format!("warning: {id} is not in the catalog"),
+            };
+            line.chars()
+                .flat_map(|c| {
+                    let escaped: Vec<char> = if c.is_control() {
+                        c.escape_default().collect()
+                    } else {
+                        vec![c]
+                    };
+                    escaped
+                })
+                .collect()
         })
         .collect()
 }
 
-/// An API rejection naming ids the catalog does not know gets their nearest ids as the hint.
-fn nearest_hint(e: AppError) -> AppError {
-    if e.kind != error::ErrorKind::Api || e.hint.is_some() {
-        return e;
-    }
-    let mut near: Vec<&str> = Vec::new();
-    for id in catalog::ids_in_text(&e.message) {
-        if catalog::lookup(id).is_none()
-            && let Some(n) = catalog::nearest(id)
-            && !near.contains(&n)
-        {
-            near.push(n);
-        }
-    }
-    if near.is_empty() {
-        e
-    } else {
-        let hint = format!("nearest: {}", near.join(", "));
-        e.with_hint(hint)
-    }
-}
-
 /// `catalog`: offline, so it never resolves settings or the token.
 fn catalog_command(ctx: &mut Ctx, global: &Global, args: CatalogArgs) -> Result<(), AppError> {
+    if args.command.is_some() && (args.ns.is_some() || args.grep.is_some()) {
+        return Err(
+            AppError::usage("`catalog logs` takes no namespace or --grep")
+                .with_hint("appmetrica-cli-rs catalog logs events"),
+        );
+    }
     let str_cell = |s: &str| Cell::Str(s.to_string());
     let (columns, rows): (&[&str], Vec<Vec<Cell>>) = match args.command {
         None => (
@@ -384,7 +384,7 @@ fn catalog_command(ctx: &mut Ctx, global: &Global, args: CatalogArgs) -> Result<
         Some(CatalogCommand::Logs { table: Some(table) }) => {
             let fields = catalog::logs_fields(&table);
             if fields.is_empty() {
-                return Err(AppError::usage(format!("unknown Logs table `{table}`"))
+                return Err(AppError::usage("unknown Logs table")
                     .with_hint("appmetrica-cli-rs catalog logs"));
             }
             (
@@ -426,7 +426,7 @@ fn guide(topic: Option<&str>) -> Result<&'static str, AppError> {
         return Ok(GUIDE);
     };
     let unknown = || {
-        AppError::usage(format!("unknown guide topic `{topic}`"))
+        AppError::usage("unknown guide topic")
             .with_hint(format!("topics: {}", GUIDE_TOPICS.join(", ")))
     };
     if !GUIDE_TOPICS.contains(&topic) {

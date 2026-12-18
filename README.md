@@ -8,8 +8,9 @@ exports, crashes and app management data, printed as compact TSV or JSON.
 **Read-only.** The CLI sends only HTTP `GET` requests; it has no command that creates, changes or
 deletes anything. The Post API has no read endpoints and is not covered.
 
-**Status:** under development; no release yet. Management commands, `logs status` and `get` work
-today; reports, Logs exports and crashes come next.
+**Status:** under development; no release yet. Management commands, reports (`report`, `series`,
+`drill`), the offline `catalog` and `guide`, `logs status` and `get` work today; Logs exports and
+crashes come next.
 
 ## Install
 
@@ -102,7 +103,7 @@ offline, without a token. `guide` covers ids, filters, recipes and exit codes.
   counts. `app` and `logs status` print `field`/`value` rows without a footer. Inside cells a
   backslash is written as `\\`, a tab as `\t`, a line feed as `\n` and a carriage return as `\r`,
   so every backslash starts an escape. Empty cell = no value. Whole numbers have no `.0`.
-- **Honesty footer** (`report`, `series`, `drill`): totals, `rows A–B of M — add
+- **Honesty footer** (`report`, `series`, `drill`): totals (`report` and `drill`), `rows A–B of M — add
   --offset/--limit` when rows are missing, the period, `accuracy full` or
   `SAMPLED share <x> — add --accuracy full`, and the data lag. `-q` drops the rest of the footer
   but keeps the sampling and truncation warnings (`series N of M — add --top` for `series`).

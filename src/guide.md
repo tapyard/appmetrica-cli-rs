@@ -1,6 +1,7 @@
 # appmetrica-cli-rs guide
 
-Read-only client for the AppMetrica API. Every command is a GET; nothing is ever changed.
+Read-only client for the AppMetrica API: every network request is a GET, so nothing on the
+server is ever changed. `catalog` and `guide` work offline.
 Topics: `guide filters`, `guide logs`, `guide crashes`, `guide install`.
 
 ## Ids and namespaces
@@ -10,8 +11,9 @@ Topics: `guide filters`, `guide logs`, `guide crashes`, `guide install`.
 - The namespace says which data an id reads: `ce` client events, `cr` crash events, `er` error
   events, `ge` generic events, `s` sessions, `i` installations, `u` users, `ts` traffic
   sources, `p` profiles, and more (`catalog` lists all 23; `ce2`, `cr2`, … are join variants).
-- One request, one namespace: keep its metrics, dimensions, filters and sort in the same
-  namespace. The CLI does not check this; ids of different namespaces do not combine.
+- One request, one namespace: its metrics, dimensions and sort share one prefix. The CLI does
+  not check this. The documented exception: a dimension filter may use another prefix to
+  segment the data, e.g. `-m ym:ce:allEvents -f "ym:ge:regionCountry=='DE'"`.
 - `catalog` lists the known ids offline, with the filter operators each dimension accepts:
   `catalog cr`, `catalog ce --grep version`. The official reference is incomplete, so the
   catalog also carries ids seen working but missing from it (e.g. `ym:cr:crashGroupName`).
@@ -39,8 +41,8 @@ appmetrica-cli-rs catalog cr --grep version
 
 ## Output and honesty
 
-- TSV with a header (ids without the `ym:<ns>:` prefix) and one `# ` footer line: totals,
-  `rows N of M`, the period, accuracy and data lag.
+- TSV with a header (ids without the `ym:<ns>:` prefix) and one `# ` footer line: totals
+  (`report`, `drill`), `rows N of M`, the period, accuracy and data lag.
 - `SAMPLED share <x> — add --accuracy full`: the numbers are estimates from a sample.
 - `rows A–B of M — add --offset/--limit` (`series`: `series N of M — add --top`): not
   everything was shown.
@@ -59,6 +61,8 @@ appmetrica-cli-rs catalog cr --grep version
   `catalog <ns>` shows which operators each dimension accepts.
 - Combine with `AND` / `OR` and parentheses:
   `-f "ym:ce:eventLabel=='Purchase_' AND ym:ce:operatingSystemInfo=='android'"`.
+- A dimension filter and a metric filter (e.g. `ym:ce:allEvents>10`) combine only at the top
+  level, outside parentheses, and only with `AND`.
 - Operating system values are lowercase: `'ios'`, `'android'`, though tables show `iOS`.
 - In a value, `'` and `\` are escaped with a backslash: `'it\'s'`.
 - Limits: 10 distinct ids, 20 conditions and 2000 characters per filter.
@@ -69,8 +73,6 @@ appmetrica-cli-rs catalog cr --grep version
   `ym:cr:crashGroupName`, filtered by `ym:cr:operatingSystemInfo`, `ym:cr:appVersion`.
 - Crash counts per version mean little without that version's user base: a fresh rollout
   always looks stable.
-- The reference also documents crash-free metrics, e.g. `ym:cr2:crashesFreeDevicesPercentage`
-  (`catalog cr2 --grep free`); they are documented, not yet verified live.
 - A `crashes` command with sample stacks per group comes in a later release.
 
 ## Logs
