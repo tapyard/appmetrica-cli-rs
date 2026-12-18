@@ -322,28 +322,21 @@ fn unknown_id_warnings(args: &QueryArgs, page: Option<&PageArgs>, token: &str) -
         }
     };
     // The parsed lists re-joined are the original arguments (split again after masking).
-    let mut sources = cli::split_ids(&[
-        mask(&args.metrics.join(",")),
-        mask(&args.dimensions.join(",")),
-    ]);
-    if let Some(sort) = page.and_then(|p| p.sort.as_deref()) {
-        let sort = mask(sort);
-        sources.push(sort.strip_prefix('-').unwrap_or(&sort).to_string());
-    }
-    let filter = args.filters.as_deref().map(mask).unwrap_or_default();
-    let mut seen: Vec<&str> = Vec::new();
-    let ids = sources
-        .iter()
-        .map(String::as_str)
-        .chain(catalog::ids_in_filter(&filter));
-    for id in ids {
-        if !id.is_empty() && !seen.contains(&id) && catalog::lookup(id).is_none() {
-            seen.push(id);
+    let metrics = cli::split_ids(&[mask(&args.metrics.join(","))]);
+    let dimensions = cli::split_ids(&[mask(&args.dimensions.join(","))]);
+    let sort = page.and_then(|p| p.sort.as_deref()).map(mask);
+    let filter = args.filters.as_deref().map(mask);
+    let mut seen: Vec<(&str, Option<catalog::Kind>)> = Vec::new();
+    for (id, kind) in
+        catalog::request_ids(&metrics, &dimensions, sort.as_deref(), filter.as_deref())
+    {
+        if !id.is_empty() && !seen.iter().any(|(s, _)| *s == id) && catalog::lookup(id).is_none() {
+            seen.push((id, kind));
         }
     }
     seen.into_iter()
-        .map(|id| {
-            let line = match catalog::nearest(id) {
+        .map(|(id, kind)| {
+            let line = match catalog::nearest(id, kind) {
                 Some(near) => format!("warning: {id} is not in the catalog; nearest: {near}"),
                 None => format!("warning: {id} is not in the catalog"),
             };

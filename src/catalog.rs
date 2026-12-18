@@ -245,7 +245,7 @@ fn id_end(b: &[u8], mut j: usize) -> Option<usize> {
 
 /// `nearest: <id>[, <id>]` for the ids in an API error text that the catalog does not know;
 /// `None` when every id there is known (or there is none).
-pub fn rejected_ids_hint(text: &str) -> Option<String> {
+pub fn rejected_ids_hint(text: &str, request: &[(&str, Option<Kind>)]) -> Option<String> {
     // Distinct ids first (in order of appearance, at most a few): a long error body that
     // repeats an id must not cost one nearest-id search per repetition.
     let mut ids: Vec<&str> = Vec::new();
@@ -259,14 +259,35 @@ pub fn rejected_ids_hint(text: &str) -> Option<String> {
     }
     let mut near: Vec<&str> = Vec::new();
     for id in ids {
+        let kind = match request.iter().find(|(r, _)| *r == id) {
+            Some((_, kind)) => *kind,
+            None => kind_named_near(text, id),
+        };
         if lookup(id).is_none()
-            && let Some(n) = nearest(id)
+            && let Some(n) = nearest(id, kind)
             && !near.contains(&n)
         {
             near.push(n);
         }
     }
     (!near.is_empty()).then(|| format!("nearest: {}", near.join(", ")))
+}
+
+/// The kind an API error says `id` is, from the `;`-separated message part that names it: the
+/// error code (4002 metric, 4001 dimension) first, else the words (English or Russian).
+fn kind_named_near(text: &str, id: &str) -> Option<Kind> {
+    let part = text.split(';').find(|p| p.contains(id))?.to_lowercase();
+    if part.contains("4002") {
+        Some(Kind::Metric)
+    } else if part.contains("4001") {
+        Some(Kind::Dimension)
+    } else if part.contains("metric") || part.contains("метрик") {
+        Some(Kind::Metric)
+    } else if part.contains("dimension") || part.contains("группировк") {
+        Some(Kind::Dimension)
+    } else {
+        None
+    }
 }
 
 /// Most distinct ids of one API error that get a nearest-id search.
@@ -308,15 +329,17 @@ pub fn search(ns: Option<&str>, grep: Option<&str>) -> Vec<&'static Entry> {
         .collect()
 }
 
-/// The catalog id closest to `id`, in the catalog's spelling.
+/// The catalog id closest to `id`, in the catalog's spelling, preferring entries of `kind`.
 ///
 /// For `ym:<ns>:<name>`: candidates are the ids of namespace `ns` (case-insensitive), or every
-/// id when that namespace is unknown; the closest by case-folded Levenshtein distance between
-/// name parts wins, ties going to the shorter name, then the lexicographically smaller id. A
-/// well-shaped id always gets an answer while the catalog is not empty.
+/// id when that namespace is unknown; of those, only entries of `kind` when it is given and the
+/// pool has any. Ranking (see `closest`): candidates whose name contains the typed name as a
+/// case-folded subsequence first (`evnts` → `allEvents`), then case-folded Levenshtein distance
+/// between name parts, the shorter name, the lexicographically smaller id. A well-shaped id
+/// always gets an answer while the catalog is not empty.
 /// Any other input is compared as a bare name against all ids and gets an answer only when the
 /// distance is at most a third of its length (a plausible typo), else `None`.
-pub fn nearest(id: &str) -> Option<&'static str> {
+pub fn nearest(id: &str, kind: Option<Kind>) -> Option<&'static str> {
     #[cfg(test)]
     test_counters::SEARCHES.with(|c| c.set(c.get() + 1));
     let entries = &data().entries;
@@ -328,33 +351,80 @@ pub fn nearest(id: &str) -> Option<&'static str> {
         let (dist, best) = closest(id, entries.iter().map(|e| (name_part(e.id), e.id)))?;
         return (dist * 3 <= id.chars().count()).then_some(best);
     };
-    let same_ns = || {
-        entries
-            .iter()
-            .filter(|e| e.namespace.eq_ignore_ascii_case(ns))
-    };
-    let pool: Vec<&Entry> = if same_ns().next().is_some() {
-        same_ns().collect()
-    } else {
-        entries.iter().collect()
-    };
+    let mut pool: Vec<&Entry> = entries
+        .iter()
+        .filter(|e| e.namespace.eq_ignore_ascii_case(ns))
+        .collect();
+    if pool.is_empty() {
+        pool = entries.iter().collect();
+    }
+    if let Some(kind) = kind
+        && pool.iter().any(|e| e.kind == kind)
+    {
+        pool.retain(|e| e.kind == kind);
+    }
     closest(name, pool.iter().map(|e| (name_part(e.id), e.id))).map(|(_, id)| id)
+}
+
+/// The ids a reporting request names, each with the kind to prefer for a suggestion: metrics
+/// from `-m`, dimensions from `-d`, either kind from the filter; the sort id names a metric
+/// unless it is one of the dimensions or its name is a dimension's name somewhere.
+pub fn request_ids<'a>(
+    metrics: &'a [String],
+    dimensions: &'a [String],
+    sort: Option<&'a str>,
+    filter: Option<&'a str>,
+) -> Vec<(&'a str, Option<Kind>)> {
+    let mut ids: Vec<(&str, Option<Kind>)> = Vec::new();
+    ids.extend(metrics.iter().map(|m| (m.as_str(), Some(Kind::Metric))));
+    ids.extend(
+        dimensions
+            .iter()
+            .map(|d| (d.as_str(), Some(Kind::Dimension))),
+    );
+    if let Some(sort) = sort.map(|s| s.strip_prefix('-').unwrap_or(s)) {
+        let name = name_part(sort);
+        let dimension = dimensions.iter().any(|d| d == sort)
+            || data()
+                .entries
+                .iter()
+                .any(|e| e.kind == Kind::Dimension && name_part(e.id).eq_ignore_ascii_case(name));
+        ids.push((sort, if dimension { None } else { Some(Kind::Metric) }));
+    }
+    ids.extend(
+        filter
+            .map(ids_in_filter)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|id| (id, None)),
+    );
+    ids
 }
 
 fn name_part(id: &str) -> &str {
     id.rsplit_once(':').map_or(id, |(_, name)| name)
 }
 
-/// The candidate `(name, id)` closest to `name`, with its distance; see `nearest` for ties.
+/// Whether the chars of `needle` appear in `hay` in order (both already case-folded).
+fn is_subsequence(needle: &str, hay: &str) -> bool {
+    let mut hay = hay.chars();
+    needle.chars().all(|c| hay.any(|h| h == c))
+}
+
+/// The candidate `(name, id)` closest to `name`, with its distance; see `nearest` for the order.
 fn closest<'a>(
     name: &str,
     candidates: impl Iterator<Item = (&'a str, &'a str)>,
 ) -> Option<(usize, &'a str)> {
     let name = name.to_lowercase();
     candidates
-        .map(|(cand, id)| (levenshtein(&name, &cand.to_lowercase()), cand.len(), id))
+        .map(|(cand, id)| {
+            let cand = cand.to_lowercase();
+            let missing = !is_subsequence(&name, &cand);
+            (missing, levenshtein(&name, &cand), cand.len(), id)
+        })
         .min()
-        .map(|(dist, _, id)| (dist, id))
+        .map(|(_, dist, _, id)| (dist, id))
 }
 
 fn levenshtein(a: &str, b: &str) -> usize {
@@ -436,7 +506,7 @@ mod tests {
         // A typo is not a fill: it stays a miss with its own nearest id.
         assert_eq!(resolves("ym:r2:adRevenueEventz"), None);
         assert_eq!(
-            nearest("ym:r2:adRevenueEventz"),
+            nearest("ym:r2:adRevenueEventz", None),
             Some("ym:r2:adRevenueEvents")
         );
         // The most specific template wins over the broader `adRevenue<currency>`.
@@ -458,7 +528,7 @@ mod tests {
         // A braced typo is not a currency: still a miss with its own nearest id.
         assert_eq!(resolves("ym:r2:adRevenue{'Eventz'}"), None);
         assert_eq!(
-            nearest("ym:r2:adRevenueEventz"),
+            nearest("ym:r2:adRevenueEventz", None),
             Some("ym:r2:adRevenueEvents")
         );
         // Only the documented currencies, bare or braced.
@@ -522,11 +592,14 @@ mod tests {
             ["ym:ce:allEvents", "ym:ce:devices", "ym:ce:x"]
         );
         assert_eq!(
-            rejected_ids_hint("Bad value for ym:ce:allEvents: expected a number"),
+            rejected_ids_hint("Bad value for ym:ce:allEvents: expected a number", &[]),
             None
         );
         assert_eq!(
-            rejected_ids_hint("value: ym:ce:events; value: ym:ce:eventLabell; ym:ce:events"),
+            rejected_ids_hint(
+                "value: ym:ce:events; value: ym:ce:eventLabell; ym:ce:events",
+                &[]
+            ),
             Some("nearest: ym:ce:allEvents, ym:ce:eventLabel".to_string())
         );
     }
@@ -543,17 +616,17 @@ mod tests {
 
     #[test]
     fn nearest_for_guessed_metric() {
-        assert_eq!(nearest("ym:ce:events"), Some("ym:ce:allEvents"));
+        assert_eq!(nearest("ym:ce:events", None), Some("ym:ce:allEvents"));
     }
 
     #[test]
     fn nearest_prefers_same_namespace() {
         // `allEvents` exists only outside `cr`; the answer must still come from `cr`.
         assert!(lookup("ym:cr:allEvents").is_none());
-        let got = nearest("ym:cr:allEvents").unwrap();
+        let got = nearest("ym:cr:allEvents", None).unwrap();
         assert!(got.starts_with("ym:cr:"), "{got}");
         // An unknown namespace falls back to every namespace.
-        let got = nearest("ym:zz:allEvents").unwrap();
+        let got = nearest("ym:zz:allEvents", None).unwrap();
         assert!(got.ends_with(":allEvents"), "{got}");
     }
 
@@ -577,16 +650,16 @@ mod tests {
         );
         // Equal distance: the shorter name wins.
         assert_eq!(
-            closest("user", [("users", "a"), ("use", "b")].into_iter()),
+            closest("abcd", [("abxd", "a"), ("abd", "b")].into_iter()),
             Some((1, "b"))
         );
-        assert_eq!(nearest("ym:CE:ALLEVENTS"), Some("ym:ce:allEvents"));
+        assert_eq!(nearest("ym:CE:ALLEVENTS", None), Some("ym:ce:allEvents"));
     }
 
     #[test]
     fn nearest_unshaped_input() {
-        assert_eq!(nearest("crashGroupNam"), Some("ym:cr:crashGroupName"));
-        assert_eq!(nearest("zzzzzzzzzzzzzzzzzzzz"), None);
+        assert_eq!(nearest("crashGroupNam", None), Some("ym:cr:crashGroupName"));
+        assert_eq!(nearest("zzzzzzzzzzzzzzzzzzzz", None), None);
     }
 
     #[test]
@@ -732,13 +805,98 @@ mod tests {
         let calls = test_counters::reset();
         let text = "ym:ce:events ".repeat(50);
         assert_eq!(
-            rejected_ids_hint(&text).as_deref(),
+            rejected_ids_hint(&text, &[]).as_deref(),
             Some("nearest: ym:ce:allEvents")
         );
         assert_eq!(calls(), (1, 1));
         let calls = test_counters::reset();
         let many: String = (0..30).map(|i| format!("ym:zz:x{i} ")).collect();
-        rejected_ids_hint(&many);
+        rejected_ids_hint(&many, &[]);
         assert_eq!(calls().1, MAX_HINT_IDS);
+    }
+
+    #[test]
+    fn nearest_ranks_subsequence_matches_first() {
+        let metric = Some(Kind::Metric);
+        // `month` is closer by edit distance, but `allEvents` contains the typed letters.
+        assert_eq!(nearest("ym:ce:evnts", metric), Some("ym:ce:allEvents"));
+        assert_eq!(nearest("ym:ce:evnts", None), Some("ym:ce:allEvents"));
+        assert_eq!(nearest("ym:ce:events", metric), Some("ym:ce:allEvents"));
+        assert_eq!(
+            nearest("ym:ce:eventLabell", Some(Kind::Dimension)),
+            Some("ym:ce:eventLabel")
+        );
+        assert_eq!(nearest("ym:ge:usrs", metric), Some("ym:ge:users"));
+    }
+
+    #[test]
+    fn nearest_prefers_the_requested_kind() {
+        assert_eq!(
+            nearest("ym:ce:devics", Some(Kind::Metric)),
+            Some("ym:ce:devices")
+        );
+        assert_eq!(
+            nearest("ym:ce:devics", Some(Kind::Dimension)),
+            Some("ym:ce:device")
+        );
+    }
+
+    #[test]
+    fn request_ids_carry_their_kind() {
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let (m, d) = (s(&["ym:ce:evnts"]), s(&["ym:ce:eventLabell"]));
+        assert_eq!(
+            request_ids(&m, &d, Some("-ym:ce:allEventz"), Some("ym:ce:x=='a'")),
+            [
+                ("ym:ce:evnts", Some(Kind::Metric)),
+                ("ym:ce:eventLabell", Some(Kind::Dimension)),
+                ("ym:ce:allEventz", Some(Kind::Metric)),
+                ("ym:ce:x", None),
+            ]
+        );
+        // Sorting by a dimension (one of `-d`, or a dimension name anywhere) takes either kind.
+        assert_eq!(
+            request_ids(&m, &d, Some("ym:ce:eventLabell"), None)[2].1,
+            None
+        );
+        assert_eq!(
+            request_ids(&m, &[], Some("ym:zz:eventLabel"), None)[1].1,
+            None
+        );
+    }
+
+    #[test]
+    fn hint_kind_from_request_or_message() {
+        let request = [("ym:ce:devics", Some(Kind::Dimension))];
+        assert_eq!(
+            rejected_ids_hint("value: ym:ce:devics", &request).as_deref(),
+            Some("nearest: ym:ce:device")
+        );
+        for (message, want) in [
+            (
+                "Incorrectly specified metric, value: ym:ce:devics",
+                "ym:ce:devices",
+            ),
+            (
+                "Неверно указана метрика, значение: ym:ce:devics",
+                "ym:ce:devices",
+            ),
+            ("значение: ym:ce:devics, код ошибки: 4002", "ym:ce:devices"),
+            (
+                "Incorrectly specified dimension, value: ym:ce:devics",
+                "ym:ce:device",
+            ),
+            (
+                "Неверно указана группировка, значение: ym:ce:devics",
+                "ym:ce:device",
+            ),
+            ("value: ym:ce:devics, code 4001", "ym:ce:device"),
+        ] {
+            assert_eq!(
+                rejected_ids_hint(message, &[]),
+                Some(format!("nearest: {want}")),
+                "{message}"
+            );
+        }
     }
 }

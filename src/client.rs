@@ -10,6 +10,7 @@ use ureq::http::Response;
 use ureq::tls::TlsConfig;
 
 use crate::catalog;
+use crate::cli::split_ids;
 use crate::config::Settings;
 use crate::error::AppError;
 use crate::redact::{redact_secrets, redact_token};
@@ -123,7 +124,7 @@ impl Client {
                 _ => {
                     let message = api_message(&mut response, &self.token);
                     let error = AppError::api(format!("HTTP {status}: {}", excerpt(&message)));
-                    Err(match id_hint(status, id_hints, &message) {
+                    Err(match id_hint(status, id_hints, &message, query) {
                         Some(hint) => error.with_hint(hint),
                         None => error,
                     })
@@ -135,11 +136,21 @@ impl Client {
 
 /// The nearest-id hint for a reporting HTTP 400; nothing is scanned otherwise. It reads the full
 /// text, as the excerpt may cut the rejected id.
-fn id_hint(status: u16, id_hints: bool, message: &str) -> Option<String> {
+/// A rejected id that the request named gets a suggestion of the kind it was sent as.
+fn id_hint(status: u16, id_hints: bool, message: &str, query: &[(&str, String)]) -> Option<String> {
     if status != 400 || !id_hints {
         return None;
     }
-    catalog::rejected_ids_hint(message)
+    let param = |key: &str| {
+        query
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| v.as_str())
+    };
+    let list = |key: &str| param(key).map_or_else(Vec::new, |v| split_ids(&[v.to_string()]));
+    let (metrics, dimensions) = (list("metrics"), list("dimensions"));
+    let request = catalog::request_ids(&metrics, &dimensions, param("sort"), param("filters"));
+    catalog::rejected_ids_hint(message, &request)
 }
 
 fn transport_error(e: ureq::Error) -> AppError {
@@ -226,11 +237,11 @@ mod tests {
     fn id_hint_scans_only_reporting_400s() {
         let message = "value: ym:ce:events; ym:ce:events; ym:ce:events; ym:ce:events";
         let calls = catalog::test_counters::reset();
-        assert_eq!(id_hint(404, true, message), None);
-        assert_eq!(id_hint(400, false, message), None);
+        assert_eq!(id_hint(404, true, message, &[]), None);
+        assert_eq!(id_hint(400, false, message, &[]), None);
         assert_eq!(calls(), (0, 0), "no scan, no search");
         assert_eq!(
-            id_hint(400, true, message).as_deref(),
+            id_hint(400, true, message, &[]).as_deref(),
             Some("nearest: ym:ce:allEvents")
         );
         assert_eq!(calls(), (1, 1), "one scan, one search for duplicates");

@@ -597,3 +597,35 @@ fn namespace_typo_with_underscore_is_a_miss() {
     assert_eq!(r.code, Some(4));
     assert!(r.stderr.contains("\nhint: nearest: ym:"), "{}", r.stderr);
 }
+
+#[test]
+fn russian_4002_suggests_a_metric() {
+    let message = "Неверно указана метрика, значение: ym:ce:evnts, код ошибки: 4002";
+    let reply = Reply::json(
+        400,
+        &json!({
+            "errors": [{"error_type": "invalid_parameter", "message": message}],
+            "code": 400,
+            "message": message
+        }),
+    );
+    let r = run(
+        reply,
+        &[
+            "report",
+            "-m",
+            "ym:ce:allEvents,ym:ce:evnts",
+            "-d",
+            "ym:ce:operatingSystemInfo",
+        ],
+    );
+    assert_eq!(r.code, Some(4));
+    assert_eq!(
+        r.stderr,
+        format!(
+            "warning: ym:ce:evnts is not in the catalog; nearest: ym:ce:allEvents\n\
+             error: api: HTTP 400: {message}\n\
+             hint: nearest: ym:ce:allEvents\n"
+        )
+    );
+}
