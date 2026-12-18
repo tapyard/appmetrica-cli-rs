@@ -60,7 +60,7 @@ fn apps_table_has_no_write_credentials() {
         Some("id\tname\tpermission\ttime_zone_name\tcreate_date")
     );
     assert_eq!(lines.next().unwrap().split('\t').next(), Some("1234567"));
-    assert_eq!(tsv.lines().last(), Some("# rows: 3"));
+    assert_eq!(tsv.lines().last(), Some("# rows 3"));
 
     let json_out = text(&run(&fake, &home, &["apps", "--json"]).stdout);
     let doc: Value = serde_json::from_str(&json_out).unwrap();
@@ -99,10 +99,9 @@ fn app_shows_allowlisted_fields() {
     let fake = Fake::start(vec![Reply::json(200, &body)]);
     let out = text(&run(&fake, &home, &["app", "--app", "1234567"]).stdout);
     assert!(
-        out.starts_with("field\tvalue\nbundle_id\tcom.example.demo1\n"),
+        out.starts_with("field\tvalue\nid\t1234567\nname\tDemo App 1\n"),
         "{out}"
     );
-    assert!(out.contains("\nid\t1234567\n"), "{out}");
     for key in HIDDEN {
         assert!(!out.contains(key), "{key} in {out}");
     }
@@ -197,7 +196,7 @@ fn app_categories_path() {
     let out = text(&run(&fake, &home, &["app", "categories"]).stdout);
     assert_eq!(
         out,
-        "id\tname\ttype\n1\tGames\tgame\n2\tTools\tcommon\n# rows: 2\n"
+        "id\tname\ttype\n1\tGames\tgame\n2\tTools\tcommon\n# rows 2\n"
     );
     assert_one_get(&fake, "/management/v1/metadata/application/categories", &[]);
 }
@@ -212,7 +211,7 @@ fn partners_path_and_nested_value() {
     let out = text(&run(&fake, &home, &["partners"]).stdout);
     assert_eq!(
         out,
-        "id\tmeta\tname\townership\n1\t{\"a\":1}\tDemo Network\tcommon\n2\t\tOther\\tNetwork\town\n# rows: 2\n"
+        "id\tname\townership\tmeta\n1\tDemo Network\tcommon\t{\"a\":1}\n2\tOther\\tNetwork\town\t\n# rows 2\n"
     );
     assert_one_get(&fake, "/management/v1/tracking/partners", &[]);
 }
@@ -227,7 +226,7 @@ fn events_list_path_and_query() {
     assert_eq!(
         doc,
         json!({"columns":["events"],"rows":[["Purchase_"],["Video_Load"]],"totals":null,
-            "meta":{"footer":["rows: 2"]}})
+            "meta":{"footer":["rows 2"]}})
     );
     assert_one_get(
         &fake,
@@ -249,7 +248,10 @@ fn events_list_limit_and_truncation_footer() {
         )
         .stdout,
     );
-    assert_eq!(out, "events\nPurchase_\nVideo_Load\n# rows: 2 of 40\n");
+    assert_eq!(
+        out,
+        "events\nPurchase_\nVideo_Load\n# rows 2 of 40 — add --limit\n"
+    );
     assert_one_get(
         &fake,
         "/v1/traffic/sources/events",
@@ -263,7 +265,7 @@ fn certs_path() {
     let body = json!({"data":{"fingerprints":[{"id":1,"fingerprint":"AA:BB"}]}});
     let fake = Fake::start(vec![Reply::json(200, &body)]);
     let out = text(&run(&fake, &home, &["certs", "--app", "1234567"]).stdout);
-    assert_eq!(out, "fingerprint\tid\nAA:BB\t1\n# rows: 1\n");
+    assert_eq!(out, "id\tfingerprint\n1\tAA:BB\n# rows 1\n");
     assert_one_get(
         &fake,
         "/management/v1/application/1234567/events_certs_fingerprints/android",
@@ -277,7 +279,7 @@ fn logs_status_path_and_raw() {
     let body = json!({"logs_api_availability_status":"enabled"});
     let fake = Fake::start(vec![Reply::json(200, &body), Reply::json(200, &body)]);
     let out = text(&run(&fake, &home, &["logs", "status"]).stdout);
-    assert_eq!(out, "logs_api_availability_status\nenabled\n# rows: 1\n");
+    assert_eq!(out, "field\tvalue\nlogs_api_availability_status\tenabled\n");
     let raw = run(&fake, &home, &["logs", "status", "--raw"]);
     assert_eq!(serde_json::from_slice::<Value>(&raw.stdout).unwrap(), body);
     let reqs = fake.requests();
@@ -347,4 +349,94 @@ fn every_new_help_has_examples() {
             .success()
             .stdout(predicates::str::contains("Examples:\n  appmetrica-cli-rs "));
     }
+    // Commands that take an app show the placeholder id (`get` takes it inside the path).
+    for (args, example) in [
+        (&["app", "--help"][..], "appmetrica-cli-rs app 1234567"),
+        (&["events-list", "--help"], "--app 1234567"),
+        (&["certs", "--help"], "--app 1234567"),
+        (&["get", "--help"], "/application/1234567"),
+    ] {
+        cli("unused", &home)
+            .args(args)
+            .assert()
+            .success()
+            .stdout(predicates::str::contains(example));
+    }
+}
+
+#[test]
+fn app_flags_before_categories_work() {
+    let home = TempDir::new().unwrap();
+    let body = json!({"data":[{"id":1,"name":"Games","type":"game"}]});
+    let fake = Fake::start((0..3).map(|_| Reply::json(200, &body)).collect());
+    for args in [
+        &["app", "--json", "categories"][..],
+        &["app", "-q", "categories"],
+        &["app", "--app", "1234567", "categories"],
+    ] {
+        run(&fake, &home, args);
+    }
+    let reqs = fake.requests();
+    assert_eq!(reqs.len(), 3);
+    assert!(reqs.iter().all(|r| r.method == "GET"
+        && r.path == "/management/v1/metadata/application/categories"
+        && r.query.is_empty()));
+}
+
+#[test]
+fn raw_on_wrong_app_shape_is_exit_7_and_prints_nothing() {
+    let home = TempDir::new().unwrap();
+    for (body, args) in [
+        (
+            json!({"applications":{"x":{"id":1,"team_id":"T","uid":99}}}),
+            &["apps", "--raw"][..],
+        ),
+        (
+            json!({"application":[{"id":1,"team_id":"T","uid":99}]}),
+            &["app", "5", "--raw"],
+        ),
+    ] {
+        let fake = Fake::start(vec![Reply::json(200, &body)]);
+        let output = cli(&fake.url(), &home).args(args).output().unwrap();
+        assert_eq!(output.status.code(), Some(7), "{}", text(&output.stderr));
+        assert!(output.stdout.is_empty(), "{}", text(&output.stdout));
+        assert!(text(&output.stderr).contains("error: network: unexpected response"));
+        assert_eq!(fake.requests().len(), 1);
+    }
+}
+
+#[test]
+fn events_list_limit_zero_is_exit_2() {
+    let home = TempDir::new().unwrap();
+    let fake = Fake::start(vec![]);
+    cli(&fake.url(), &home)
+        .args(["events-list", "--app", "1234567", "--limit", "0"])
+        .assert()
+        .code(2);
+    assert!(fake.requests().is_empty());
+}
+
+#[test]
+fn invalid_env_app_only_matters_where_an_app_is_needed() {
+    let home = TempDir::new().unwrap();
+    let fake = Fake::start(vec![
+        Reply::json(200, &r#gen::apps(1, 1)),
+        Reply::json(200, &r#gen::app(1)),
+    ]);
+    let with_bad_env = |args: &[&str]| {
+        cli(&fake.url(), &home)
+            .env("APPMETRICA_APP", "abc")
+            .args(args)
+            .assert()
+    };
+    with_bad_env(&["apps"]).success();
+    with_bad_env(&["app", "1234567"]).success();
+    with_bad_env(&["certs"])
+        .code(2)
+        .stderr(predicates::str::contains(
+            "APPMETRICA_APP must be a numeric app id",
+        ));
+    let reqs = fake.requests();
+    assert_eq!(reqs.len(), 2);
+    assert_eq!(reqs[1].path, "/management/v1/application/1234567");
 }

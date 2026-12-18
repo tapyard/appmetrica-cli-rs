@@ -48,6 +48,24 @@ fn as_whole(v: f64) -> Option<i64> {
 }
 
 impl Cell {
+    /// A JSON value as a cell: integers stay exact (beyond `i64` as their decimal text), nested
+    /// arrays and objects become compact JSON.
+    pub fn from_json(v: &Value) -> Cell {
+        match v {
+            Value::Null => Cell::Null,
+            Value::Bool(b) => Cell::Str(b.to_string()),
+            Value::Number(n) => match n.as_i64() {
+                Some(i) => Cell::Int(i),
+                None if n.is_u64() => Cell::Str(n.to_string()),
+                None => n
+                    .as_f64()
+                    .map_or_else(|| Cell::Str(n.to_string()), Cell::Num),
+            },
+            Value::String(s) => Cell::Str(s.clone()),
+            nested => Cell::Str(nested.to_string()),
+        }
+    }
+
     fn tsv(&self) -> String {
         match self {
             Cell::Str(s) => escape_tsv(s),
@@ -263,6 +281,22 @@ mod tests {
         render(&t, Mode::Json, &mut buf).unwrap();
         let text = String::from_utf8(buf).unwrap();
         assert!(text.contains("[[42,0,1.25,1e+20,null,-7]]"), "{text}");
+    }
+
+    #[test]
+    fn cell_from_json() {
+        let cases = [
+            (json!(null), Cell::Null),
+            (json!(true), Cell::Str("true".into())),
+            (json!(-7), Cell::Int(-7)),
+            (json!(u64::MAX), Cell::Str("18446744073709551615".into())),
+            (json!(1.5), Cell::Num(1.5)),
+            (json!("x"), Cell::Str("x".into())),
+            (json!({"a":[1]}), Cell::Str("{\"a\":[1]}".into())),
+        ];
+        for (value, cell) in cases {
+            assert_eq!(Cell::from_json(&value), cell, "{value}");
+        }
     }
 
     #[test]

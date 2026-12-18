@@ -93,12 +93,20 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
         }
         Command::App(args) => match args.command {
             Some(AppCommand::Categories) => {
+                if let Some(id) = args.id {
+                    return Err(AppError::usage(format!(
+                        "`app {id}` and `app categories` cannot be combined"
+                    ))
+                    .with_hint("appmetrica-cli-rs app categories"));
+                }
                 let body = fetch(ctx, &cli.global, mgmt::CATEGORIES_PATH, &[])?;
-                emit(ctx, &cli.global, &body, |b| Ok(mgmt::generic_table(b)))
+                emit(ctx, &cli.global, &body, |b| {
+                    Ok(mgmt::generic_table(b, None))
+                })
             }
             None => {
                 let settings = settings(&cli.global)?;
-                let id = require_app(args.id.or(settings.app))?;
+                let id = require_app(args.id, &settings)?;
                 let body = ctx.client(&settings)?.get_json(&mgmt::app_path(id), &[])?;
                 emit(
                     ctx,
@@ -110,30 +118,36 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
         },
         Command::Partners => {
             let body = fetch(ctx, &cli.global, mgmt::PARTNERS_PATH, &[])?;
-            emit(ctx, &cli.global, &body, |b| Ok(mgmt::generic_table(b)))
+            emit(ctx, &cli.global, &body, |b| {
+                Ok(mgmt::generic_table(b, None))
+            })
         }
         Command::EventsList(args) => {
             let settings = settings(&cli.global)?;
-            let id = require_app(settings.app)?;
+            let id = require_app(None, &settings)?;
             let body = ctx.client(&settings)?.get_json(
                 mgmt::EVENTS_PATH,
                 &[("appId", id.to_string()), ("limit", args.limit.to_string())],
             )?;
-            emit(ctx, &cli.global, &body, |b| Ok(mgmt::generic_table(b)))
+            emit(ctx, &cli.global, &body, |b| {
+                Ok(mgmt::generic_table(b, Some("add --limit")))
+            })
         }
         Command::Certs => {
             let settings = settings(&cli.global)?;
-            let id = require_app(settings.app)?;
+            let id = require_app(None, &settings)?;
             let body = ctx
                 .client(&settings)?
                 .get_json(&mgmt::certs_path(id), &[])?;
-            emit(ctx, &cli.global, &body, |b| Ok(mgmt::generic_table(b)))
+            emit(ctx, &cli.global, &body, |b| {
+                Ok(mgmt::generic_table(b, None))
+            })
         }
         Command::Logs {
             command: LogsCommand::Status,
         } => {
             let body = fetch(ctx, &cli.global, mgmt::LOGS_STATUS_PATH, &[])?;
-            emit(ctx, &cli.global, &body, |b| Ok(mgmt::generic_table(b)))
+            emit(ctx, &cli.global, &body, mgmt::status_table)
         }
         Command::Get(args) => {
             if !args.path.starts_with('/') {
@@ -159,7 +173,13 @@ fn settings(global: &Global) -> Result<Settings, AppError> {
     Settings::resolve(global.host.clone(), global.app)
 }
 
-fn require_app(app: Option<u64>) -> Result<u64, AppError> {
+/// The positional id if given, else the flag/env/config id; an invalid env or config id
+/// matters only here.
+fn require_app(positional: Option<u64>, settings: &Settings) -> Result<u64, AppError> {
+    let app = match positional {
+        Some(id) => Some(id),
+        None => settings.app.clone()?,
+    };
     app.ok_or_else(|| {
         AppError::usage("no app id").with_hint("pass --app <id> or set APPMETRICA_APP")
     })
@@ -175,6 +195,7 @@ fn fetch(
 }
 
 /// `--raw` prints `raw` (secrets filtered); otherwise the table built from it as TSV or JSON.
+/// The table is built in every mode, so a body of the wrong shape fails before anything prints.
 fn emit(
     ctx: &mut Ctx,
     global: &Global,
@@ -182,10 +203,10 @@ fn emit(
     table: impl FnOnce(&serde_json::Value) -> Result<Table, AppError>,
 ) -> Result<(), AppError> {
     let mode = Mode::from_flags(global.json, global.raw);
+    let mut table = table(raw)?;
     if mode == Mode::Raw {
         return output::render_raw(raw, &mut ctx.out).map_err(write_error);
     }
-    let mut table = table(raw)?;
     if global.quiet {
         table.totals = None;
         table.footer.clear();

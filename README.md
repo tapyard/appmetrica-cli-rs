@@ -78,22 +78,27 @@ the default host `https://api.appmetrica.yandex.ru`. Proxies from `HTTPS_PROXY`/
 | `get <PATH>` | any GET | `appmetrica-cli-rs get /stat/v1/data --param ids=1234567 --param metrics=ym:ce:allEvents` |
 | `auth set\|status\|logout\|login` | — | `appmetrica-cli-rs auth status` |
 
-`app` takes the id as an argument, else `--app`, `APPMETRICA_APP` or `default_app`. Every command
-has examples in `--help`.
+`app` takes the id as an argument, else `--app`, `APPMETRICA_APP` or `default_app`; an invalid
+`APPMETRICA_APP` or `default_app` is an error only for commands that need an app. `app <ID>` and
+`app categories` cannot be combined. Every command has examples in `--help`.
 
 ## Output
 
-- **TSV** (default): a header line, one line per row, then one footer line starting with `# `
-  (for example `# rows: 20 of 40` when the API returned fewer rows than it counts). Inside cells a
+- **TSV** (default): a header line, one line per row, then one footer line starting with `# `,
+  e.g. `# rows 20`, or `# rows 20 of 40 — add --limit` when the API returned fewer rows than it
+  counts. `app` and `logs status` print `field`/`value` rows without a footer. Inside cells a
   backslash is written as `\\`, a tab as `\t`, a line feed as `\n` and a carriage return as `\r`,
   so every backslash starts an escape. Empty cell = no value. Whole numbers have no `.0`.
 - **`--json`**: one object, rows as arrays:
   `{"columns":[…],"rows":[[…],…],"totals":[…]|null,"meta":{"footer":[…]}}`.
 - **`--raw`**: the API body, pretty-printed.
 
+Keys and columns keep the order the API sends them in.
+
 **Secrets and app fields.** Every JSON body, in every mode, passes a secrets filter: the value of
 any key named `api_key128`, `import_token`, `post_api_key`, or containing `token`, `secret`,
-`password`, `apikey` or `api_key` (any case) becomes `"<redacted>"`. App objects from `apps` and
+`password`, `apikey` or `api_key` (any case) becomes `"<redacted>"`; inside string values, URL
+query parameters with such names (`?token=…`) get the same treatment. App objects from `apps` and
 `app` additionally keep only a fixed list of fields (`id`, `name`, `owner_login`, `permission`,
 `permission_date`, `time_zone_name`, `time_zone_offset`, `create_date`, `bundle_id`, `category`,
 `label`, `label_id`, `gdpr_agreement_accepted`, `hide_address`, `features`), also with `--raw`.

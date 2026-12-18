@@ -40,50 +40,67 @@ pub fn allowlist_apps(body: &Value) -> Value {
     body
 }
 
-/// `apps`: fixed columns from the allowlisted app objects.
+/// `apps`: fixed columns from the allowlisted app objects. Also the shape check for `apps --raw`.
 pub fn apps_table(body: &Value) -> Result<Table, AppError> {
     let list = body
         .get("applications")
         .and_then(Value::as_array)
+        .filter(|list| list.iter().all(Value::is_object))
         .ok_or_else(|| unexpected("applications"))?;
     let rows: Vec<Vec<Cell>> = list
         .iter()
         .map(|app| {
             let app = allowlist_app(app);
-            APPS_COLUMNS.iter().map(|c| cell(&app[*c])).collect()
+            APPS_COLUMNS
+                .iter()
+                .map(|c| Cell::from_json(&app[*c]))
+                .collect()
         })
         .collect();
     Ok(Table {
         columns: APPS_COLUMNS.iter().map(|c| c.to_string()).collect(),
-        footer: vec![format!("rows: {}", rows.len())],
+        footer: vec![format!("rows {}", rows.len())],
         rows,
         totals: None,
     })
 }
 
-/// `app`: one `field`/`value` row per allowlisted field.
+/// `app`: one `field`/`value` row per allowlisted field. Also the shape check for `app --raw`.
 pub fn app_table(body: &Value) -> Result<Table, AppError> {
     let app = body
         .get("application")
         .filter(|a| a.is_object())
         .ok_or_else(|| unexpected("application"))?;
-    let Value::Object(fields) = allowlist_app(app) else {
-        unreachable!("allowlist_app keeps objects as objects")
-    };
-    Ok(Table {
-        columns: vec!["field".into(), "value".into()],
-        rows: fields
-            .iter()
-            .map(|(k, v)| vec![Cell::Str(k.clone()), cell(v)])
-            .collect(),
-        ..Table::default()
-    })
+    Ok(fields_table(&allowlist_app(app)))
 }
 
-/// Any other body: the rows of its one list (found through nested objects), or the body
-/// itself as one row. Columns are the union of item keys in first-seen order (keys within one
-/// object come sorted: serde_json is built without `preserve_order`).
-pub fn generic_table(body: &Value) -> Table {
+/// `logs status`: the body's fields as `field`/`value` rows.
+pub fn status_table(body: &Value) -> Result<Table, AppError> {
+    if !body.is_object() {
+        return Err(AppError::network(
+            "unexpected response (body is not an object)",
+        ));
+    }
+    Ok(fields_table(body))
+}
+
+fn fields_table(object: &Value) -> Table {
+    Table {
+        columns: vec!["field".into(), "value".into()],
+        rows: object
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(k, v)| vec![Cell::Str(k.clone()), Cell::from_json(v)])
+            .collect(),
+        ..Table::default()
+    }
+}
+
+/// A list body: the rows of its one list (found through nested objects), or the body itself as
+/// one row. Columns are the union of item keys in first-seen order. When the API counts more
+/// rows than it returned, the footer says so and appends `more` (how to get the rest), if any.
+pub fn generic_table(body: &Value, more: Option<&str>) -> Table {
     let (name, items, parent) = match find_list(body, "value", None) {
         Some(found) => found,
         None => ("value", std::slice::from_ref(body), None),
@@ -99,7 +116,12 @@ pub fn generic_table(body: &Value) -> Table {
         }
         let rows = items
             .iter()
-            .map(|item| columns.iter().map(|c| cell(&item[c.as_str()])).collect())
+            .map(|item| {
+                columns
+                    .iter()
+                    .map(|c| Cell::from_json(&item[c.as_str()]))
+                    .collect()
+            })
             .collect();
         Table {
             columns,
@@ -109,7 +131,10 @@ pub fn generic_table(body: &Value) -> Table {
     } else {
         Table {
             columns: vec![name.to_string()],
-            rows: items.iter().map(|item| vec![cell(item)]).collect(),
+            rows: items
+                .iter()
+                .map(|item| vec![Cell::from_json(item)])
+                .collect(),
             ..Table::default()
         }
     };
@@ -122,9 +147,10 @@ pub fn generic_table(body: &Value) -> Table {
         })
         .and_then(Value::as_u64)
         .filter(|&t| t != shown as u64);
-    table.footer = vec![match total {
-        Some(total) => format!("rows: {shown} of {total}"),
-        None => format!("rows: {shown}"),
+    table.footer = vec![match (total, more) {
+        (Some(total), Some(more)) => format!("rows {shown} of {total} — {more}"),
+        (Some(total), None) => format!("rows {shown} of {total}"),
+        (None, _) => format!("rows {shown}"),
     }];
     table
 }
@@ -150,20 +176,6 @@ fn find_list<'a>(
     }
 }
 
-fn cell(v: &Value) -> Cell {
-    match v {
-        Value::Null => Cell::Null,
-        Value::Bool(b) => Cell::Str(b.to_string()),
-        Value::Number(n) => match (n.as_i64(), n.as_f64()) {
-            (Some(i), _) => Cell::Int(i),
-            (None, Some(f)) => Cell::Num(f),
-            (None, None) => Cell::Str(n.to_string()),
-        },
-        Value::String(s) => Cell::Str(s.clone()),
-        nested => Cell::Str(nested.to_string()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,8 +185,8 @@ mod tests {
     fn generic_table_walks_to_the_single_nested_list() {
         let body = json!({"partners":{"total_rows":3,"partners":[
             {"id":1,"name":"a"},{"id":2,"type":"x","tags":["t"]}]}});
-        let t = generic_table(&body);
-        assert_eq!(t.columns, ["id", "name", "tags", "type"]);
+        let t = generic_table(&body, Some("add --limit"));
+        assert_eq!(t.columns, ["id", "name", "type", "tags"]);
         assert_eq!(
             t.rows,
             [
@@ -182,29 +194,51 @@ mod tests {
                 vec![
                     Cell::Int(2),
                     Cell::Null,
-                    Cell::Str("[\"t\"]".into()),
-                    Cell::Str("x".into())
+                    Cell::Str("x".into()),
+                    Cell::Str("[\"t\"]".into())
                 ],
             ]
         );
-        assert_eq!(t.footer, ["rows: 2 of 3"]);
+        assert_eq!(t.footer, ["rows 2 of 3 — add --limit"]);
+        assert_eq!(generic_table(&body, None).footer, ["rows 2 of 3"]);
     }
 
     #[test]
     fn generic_table_scalar_list_and_plain_object() {
-        let t = generic_table(&json!({"events_info":{"events":["A_","B_"],"totals":2}}));
+        let t = generic_table(
+            &json!({"events_info":{"events":["A_","B_"],"totals":2}}),
+            Some("add --limit"),
+        );
         assert_eq!(t.columns, ["events"]);
         assert_eq!(t.rows.len(), 2);
-        assert_eq!(t.footer, ["rows: 2"]);
+        assert_eq!(t.footer, ["rows 2"]);
 
-        let t = generic_table(&json!({"logs_api_availability_status":"enabled"}));
-        assert_eq!(t.columns, ["logs_api_availability_status"]);
-        assert_eq!(t.rows, [vec![Cell::Str("enabled".into())]]);
+        let t = generic_table(&json!({"id":1,"name":"a"}), None);
+        assert_eq!(t.columns, ["id", "name"]);
+        assert_eq!(t.rows, [vec![Cell::Int(1), Cell::Str("a".into())]]);
+    }
+
+    #[test]
+    fn status_table_keeps_every_field() {
+        let t = status_table(&json!({"logs_api_availability_status":"enabled","partial":["x"]}))
+            .unwrap();
+        assert_eq!(t.columns, ["field", "value"]);
+        assert_eq!(
+            t.rows,
+            [
+                vec![
+                    Cell::Str("logs_api_availability_status".into()),
+                    Cell::Str("enabled".into())
+                ],
+                vec![Cell::Str("partial".into()), Cell::Str("[\"x\"]".into())],
+            ]
+        );
+        assert!(status_table(&json!([1])).is_err());
     }
 
     #[test]
     fn generic_table_two_lists_is_one_row() {
-        let t = generic_table(&json!({"a":[1],"b":[2]}));
+        let t = generic_table(&json!({"a":[1],"b":[2]}), None);
         assert_eq!(t.columns, ["a", "b"]);
         assert_eq!(
             t.rows,
@@ -215,6 +249,8 @@ mod tests {
     #[test]
     fn app_shapes_missing_are_network_errors() {
         assert!(apps_table(&json!({})).is_err());
+        assert!(apps_table(&json!({"applications":{"x":{"id":1}}})).is_err());
+        assert!(apps_table(&json!({"applications":[[{"id":1}]]})).is_err());
         assert!(app_table(&json!({"application":[]})).is_err());
     }
 }

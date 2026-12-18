@@ -36,9 +36,10 @@ pub fn config_dir_with(env: Env) -> Result<PathBuf, AppError> {
     })
 }
 
-#[derive(Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Default, Deserialize, PartialEq)]
 pub struct Config {
-    pub default_app: Option<u64>,
+    /// Checked only by commands that need an app (`Settings::app`).
+    pub default_app: Option<toml::Value>,
     pub host: Option<String>,
 }
 
@@ -74,7 +75,8 @@ impl Config {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     pub host: String,
-    pub app: Option<u64>,
+    /// Flag, environment or config app id; an invalid value is an error only where an app is needed.
+    pub app: Result<Option<u64>, AppError>,
     pub no_proxy: bool,
 }
 
@@ -90,12 +92,30 @@ impl Settings {
         cli_app: Option<u64>,
     ) -> Result<Settings, AppError> {
         let config = Config::load_with(env)?;
-        let env_app = match non_empty(env, "APPMETRICA_APP") {
-            Some(v) => Some(v.trim().parse::<u64>().map_err(|_| {
+        let app = match (
+            cli_app,
+            non_empty(env, "APPMETRICA_APP"),
+            config.default_app,
+        ) {
+            (Some(id), _, _) => Ok(Some(id)),
+            (None, Some(v), _) => v.trim().parse::<u64>().map(Some).map_err(|_| {
                 AppError::usage("APPMETRICA_APP must be a numeric app id")
                     .with_hint("set APPMETRICA_APP=1234567 or pass --app 1234567")
-            })?),
-            None => None,
+            }),
+            (None, None, Some(value)) => match value.as_integer() {
+                Some(id) if id > 0 => Ok(Some(id as u64)),
+                // The value itself is not quoted: only the file path is reported.
+                _ => Err(
+                    AppError::usage("default_app in config.toml must be a numeric app id")
+                        .with_hint(match config_dir_with(env) {
+                            Ok(dir) => {
+                                format!("fix default_app in {}", dir.join("config.toml").display())
+                            }
+                            Err(_) => "fix default_app in config.toml".to_string(),
+                        }),
+                ),
+            },
+            (None, None, None) => Ok(None),
         };
         let host = cli_host
             .filter(|h| !h.trim().is_empty())
@@ -106,7 +126,7 @@ impl Settings {
         check_host(&host)?;
         Ok(Settings {
             host,
-            app: cli_app.or(env_app).or(config.default_app),
+            app,
             no_proxy: env("APPMETRICA_NO_PROXY").as_deref() == Some("1"),
         })
     }
@@ -186,10 +206,16 @@ mod tests {
         ));
         let s =
             Settings::resolve_with(&env, Some("https://flag.example/".into()), Some(1)).unwrap();
-        assert_eq!((s.host.as_str(), s.app), ("https://flag.example", Some(1)));
+        assert_eq!(
+            (s.host.as_str(), s.app),
+            ("https://flag.example", Ok(Some(1)))
+        );
 
         let s = Settings::resolve_with(&env, None, None).unwrap();
-        assert_eq!((s.host.as_str(), s.app), ("https://env.example", Some(2)));
+        assert_eq!(
+            (s.host.as_str(), s.app),
+            ("https://env.example", Ok(Some(2)))
+        );
 
         let env = env_of(&dir_env(
             &dir,
@@ -198,7 +224,7 @@ mod tests {
         let s = Settings::resolve_with(&env, None, None).unwrap();
         assert_eq!(
             (s.host.as_str(), s.app),
-            ("https://config.example", Some(3))
+            ("https://config.example", Ok(Some(3)))
         );
 
         let empty = temp_config(None);
@@ -208,7 +234,7 @@ mod tests {
             s,
             Settings {
                 host: DEFAULT_HOST.into(),
-                app: None,
+                app: Ok(None),
                 no_proxy: false
             }
         );
@@ -224,18 +250,29 @@ mod tests {
     }
 
     #[test]
-    fn non_numeric_env_app_is_usage() {
-        let dir = temp_config(None);
+    fn non_numeric_env_app_is_usage_only_when_used() {
+        let dir = temp_config(Some("default_app = 3\n"));
         let env = env_of(&dir_env(&dir, &[("APPMETRICA_APP", "abc")]));
-        let err = Settings::resolve_with(&env, None, None).unwrap_err();
-        assert_eq!(err.kind.exit_code(), 2);
+        let s = Settings::resolve_with(&env, None, None).unwrap();
+        assert_eq!(s.app.unwrap_err().kind.exit_code(), 2);
+        let s = Settings::resolve_with(&env, None, Some(5)).unwrap();
+        assert_eq!(s.app, Ok(Some(5)));
     }
 
     #[test]
     fn invalid_config_names_path_not_contents() {
-        let dir = temp_config(Some("default_app = \"secret-looking-value\"\n"));
+        let dir = temp_config(Some("host = [\"secret-looking-value\"\n"));
         let env = env_of(&dir_env(&dir, &[]));
         let err = Settings::resolve_with(&env, None, None).unwrap_err();
+        let text = err.to_string();
+        assert_eq!(err.kind.exit_code(), 2);
+        assert!(text.contains("config.toml"), "{text}");
+        assert!(!text.contains("secret-looking-value"), "{text}");
+
+        let dir = temp_config(Some("default_app = \"secret-looking-value\"\n"));
+        let env = env_of(&dir_env(&dir, &[]));
+        let s = Settings::resolve_with(&env, None, None).unwrap();
+        let err = s.app.unwrap_err();
         let text = err.to_string();
         assert_eq!(err.kind.exit_code(), 2);
         assert!(text.contains("config.toml"), "{text}");

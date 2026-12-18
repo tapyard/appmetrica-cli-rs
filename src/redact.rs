@@ -42,8 +42,32 @@ pub fn redact_secrets(v: &mut Value) {
             }
         }
         Value::Array(items) => items.iter_mut().for_each(redact_secrets),
+        Value::String(s) if s.contains(['?', '&']) => *s = redact_query_secrets(s),
         _ => {}
     }
+}
+
+/// In URL-like text, replaces the value of every `name=value` pair (pairs bounded by `?`, `&`,
+/// `#`) whose name looks secret, e.g. `?token=abc&b=2` → `?token=<redacted>&b=2`.
+fn redact_query_secrets(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut start = 0;
+    let ends = s.match_indices(['?', '&', '#']).map(|(i, _)| i);
+    for end in ends.chain(std::iter::once(s.len())) {
+        let pair = &s[start..end];
+        match pair.split_once('=') {
+            Some((name, _)) if is_secret_key(name) => {
+                out.push_str(name);
+                out.push('=');
+                out.push_str(REDACTED);
+            }
+            _ => out.push_str(pair),
+        }
+        // The delimiters are ASCII, so `end + 1` is a char boundary.
+        out.push_str(&s[end..(end + 1).min(s.len())]);
+        start = end + 1;
+    }
+    out
 }
 
 /// Removes the token value and every `Authorization:` header value (to end of line) from `s`.
@@ -137,6 +161,21 @@ mod tests {
         let mut innocent = json!({"name":"api"});
         redact_secrets(&mut innocent);
         assert_eq!(innocent, json!({"name":"api"}));
+    }
+
+    #[test]
+    fn secrets_filter_redacts_secret_query_parameters() {
+        let mut v = json!({"partners":[{"postback_url":"https://x.example/p?a=1&token=abc&b=2",
+            "other":"https://x.example/p?api_key=k1#frag&secret=s1","macro":"https://x.example/?token={token}",
+            "plain":"https://x.example/path","text":"a & b ? c","access":"a=1&b=2"}]});
+        redact_secrets(&mut v);
+        assert_eq!(
+            v,
+            json!({"partners":[{"postback_url":"https://x.example/p?a=1&token=<redacted>&b=2",
+                "other":"https://x.example/p?api_key=<redacted>#frag&secret=<redacted>",
+                "macro":"https://x.example/?token=<redacted>",
+                "plain":"https://x.example/path","text":"a & b ? c","access":"a=1&b=2"}]})
+        );
     }
 
     #[test]

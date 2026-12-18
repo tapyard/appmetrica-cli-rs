@@ -58,14 +58,11 @@ Examples:
   appmetrica-cli-rs apps --raw")]
     Apps,
     /// Show one app's settings as field/value rows
-    #[command(
-        args_conflicts_with_subcommands = true,
-        after_help = "\
+    #[command(after_help = "\
 Examples:
   appmetrica-cli-rs app 1234567
   appmetrica-cli-rs app --app 1234567 --json
-  appmetrica-cli-rs app categories"
-    )]
+  appmetrica-cli-rs app categories")]
     App(AppArgs),
     /// List tracking partners
     #[command(after_help = "\
@@ -140,7 +137,7 @@ pub struct AppArgs {
 #[derive(Args)]
 pub struct EventsListArgs {
     /// Most event names to return (the API returns 20 when no limit is sent)
-    #[arg(long, default_value_t = 1000, value_name = "N")]
+    #[arg(long, default_value_t = 1000, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
     pub limit: u32,
 }
 
