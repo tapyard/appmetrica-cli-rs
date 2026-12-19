@@ -40,7 +40,14 @@ impl Reply {
         self.headers.push((name.into(), value.into()));
         self
     }
+
+    /// Holds the status line and headers back for `ms` milliseconds (not sent as a header).
+    pub fn delayed(self, ms: u64) -> Reply {
+        self.header(DELAY_HEADER, &ms.to_string())
+    }
 }
+
+const DELAY_HEADER: &str = "X-Fake-Delay-Ms";
 
 #[derive(Debug, Clone)]
 pub struct Recorded {
@@ -185,6 +192,10 @@ fn percent_decode(s: &str) -> String {
 
 fn write_reply(mut stream: TcpStream, reply: Reply) -> std::io::Result<()> {
     let mut headers = reply.headers;
+    if let Some(i) = headers.iter().position(|(k, _)| k == DELAY_HEADER) {
+        let ms = headers.remove(i).1.parse().unwrap_or(0);
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
     let body = if reply.gzip {
         headers.push(("Content-Encoding".into(), "gzip".into()));
         let mut enc = GzEncoder::new(Vec::new(), Compression::default());

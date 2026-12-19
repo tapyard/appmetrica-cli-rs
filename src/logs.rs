@@ -195,6 +195,11 @@ pub fn export(
     let mut polls = 0;
     // `--fresh` holds until the server took the request (202) or answered it (200).
     let mut no_cache = req.fresh;
+    // The first request always goes out (also with --wait 0). A retry goes out only while budget
+    // is left, and its response headers must arrive within what is left (`within`); the body of
+    // an accepted 200 streams outside the budget.
+    let mut within = None;
+    let mut last: Option<Pending> = None;
     loop {
         let mut headers = vec![("Accept", "*/*".to_string())];
         // Per request: a `max-age` counted from the window's end grows while the server builds.
@@ -202,10 +207,17 @@ pub fn export(
         if let Some(cache) = cache_header(&window, no_cache, at) {
             headers.push(("Cache-Control", cache));
         }
-        let pending = match client.get_raw(&path, &query, &headers) {
+        let pending = match client.get_raw_within(&path, &query, &headers, within) {
+            // The budget ran out while the server held back the headers: as the last answer.
+            Ok(None) => {
+                return Err(last.take().map_or_else(
+                    || AppError::network("no response within the wait budget"),
+                    |p| p.error(req, &window, polls + 1),
+                ));
+            }
             Err(e) if e.kind == ErrorKind::Network => Pending::Network(e.message),
             Err(e) => return Err(e),
-            Ok(mut response) => match response.status {
+            Ok(Some(mut response)) => match response.status {
                 200 => {
                     let shards_unavailable =
                         response.header("Shards-Unavailable").map(str::to_string);
@@ -266,6 +278,12 @@ pub fn export(
             eprintln_safe!("{}", pending.progress(pacer.elapsed()));
         }
         pacer.sleep(BACKOFF[(polls - 1).min(BACKOFF.len() - 1)].min(remaining));
+        let remaining = req.wait.saturating_sub(pacer.elapsed());
+        if remaining.is_zero() {
+            return Err(pending.error(req, &window, polls));
+        }
+        within = Some(remaining);
+        last = Some(pending);
     }
 }
 

@@ -216,14 +216,42 @@ fn exit_6_after_wait_budget() {
         .concat(),
     );
     assert_eq!(code(&out), Some(6));
-    // Polls at 0 s, 5 s and the budget end (6 s); none after it.
-    assert_eq!(fake.requests().len(), 3);
+    // Polls at 0 s and 5 s; none at the budget end (6 s) or after it.
+    assert_eq!(fake.requests().len(), 2);
     assert!(text(&out.stderr).ends_with(
         "error: preparing: the export is not ready after 6s\nhint: still preparing — run the same command again\n"
     ));
     assert!(out.stdout.is_empty());
     assert!(!target.exists());
     assert_no_part(dir.path());
+}
+
+#[test]
+fn retry_headers_bounded_by_the_rest_of_the_budget() {
+    let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    // The retry at 5 s may wait 1 s for headers; the server holds them back for 4 s.
+    let fake = Fake::start(vec![wait(), body(200, csv(1)).delayed(4_000)]);
+    let target = dir.path().join("e.csv");
+    let started = std::time::Instant::now();
+    let out = logs(
+        &fake,
+        &home,
+        &[
+            &["events", "--wait", "6s"][..],
+            &DAY,
+            &["-o", path_arg(&target)],
+        ]
+        .concat(),
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(3));
+    assert_eq!(code(&out), Some(6), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("error: preparing: the export is not ready after 6s\n"),
+        "{}",
+        text(&out.stderr)
+    );
+    assert_eq!(fake.requests().len(), 2);
+    assert!(!target.exists());
 }
 
 #[test]
@@ -398,8 +426,8 @@ fn queue_full_429_exhausted_exit_5() {
         .concat(),
     );
     assert_eq!(code(&out), Some(5));
-    // 0 s, 5 s, 15 s.
-    assert_eq!(fake.requests().len(), 3);
+    // 0 s and 5 s; none at the budget end (15 s).
+    assert_eq!(fake.requests().len(), 2);
     assert!(text(&out.stderr).ends_with(
         "error: quota: HTTP 429: the queue of 3 Logs exports per app is full (waited 15s)\nhint: see the queued exports: appmetrica-cli-rs logs queue --app 1234567; then run the same command again\n"
     ), "{}", text(&out.stderr));
@@ -423,7 +451,7 @@ fn server_5xx_then_200() {
         &fake,
         &home,
         &[
-            &["events", "--wait", "5s"][..],
+            &["events", "--wait", "6s"][..],
             &DAY,
             &["-o", path_arg(&target)],
         ]

@@ -91,25 +91,42 @@ impl Client {
         query: &[(&str, String)],
         headers: &[(&str, String)],
     ) -> Result<RawResponse, AppError> {
+        self.get_raw_within(path, query, headers, None)
+            .map(|r| r.expect("no response-header bound, so no `None`"))
+    }
+
+    /// `get_raw` whose response headers must arrive `within` (when given): `Ok(None)` when they
+    /// did not. A body that started arriving is streamed with no total cap, as in `get_raw`.
+    pub fn get_raw_within(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        headers: &[(&str, String)],
+        within: Option<Duration>,
+    ) -> Result<Option<RawResponse>, AppError> {
         let mut request = self
             .agent
             .get(format!("{}{}", self.host, path))
             .config()
             .timeout_global(None)
             .timeout_per_read(Some(RAW_READ_TIMEOUT))
+            .timeout_recv_response(within)
             .build()
             .header("Authorization", format!("OAuth {}", self.token))
             .query_pairs(query.iter().map(|(k, v)| (*k, v.as_str())));
         for (name, value) in headers {
             request = request.header(*name, value);
         }
-        let response = request
-            .call()
-            .map_err(|e| self.redact_error(transport_error(e)))?;
-        Ok(RawResponse {
+        let response = match request.call() {
+            Err(ureq::Error::Timeout(ureq::Timeout::RecvResponse)) if within.is_some() => {
+                return Ok(None);
+            }
+            other => other.map_err(|e| self.redact_error(transport_error(e)))?,
+        };
+        Ok(Some(RawResponse {
             status: response.status().as_u16(),
             response,
-        })
+        }))
     }
 
     /// The API's error text of a raw response (as in `get_json` errors), secrets filtered and the
