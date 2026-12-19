@@ -105,8 +105,17 @@ appmetrica-cli-rs catalog cr --grep version
 
 ## Install
 
-- Install instructions per operating system come in a later release.
-  Until then: `cargo install --git https://github.com/tapyard/appmetrica-cli-rs`.
+- macOS, Linux:
+  `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/tapyard/appmetrica-cli-rs/releases/latest/download/appmetrica-cli-rs-installer.sh | sh`
+- Windows:
+  `powershell -ExecutionPolicy Bypass -c "irm https://github.com/tapyard/appmetrica-cli-rs/releases/latest/download/appmetrica-cli-rs-installer.ps1 | iex"`
+- With Rust 1.89 or newer, when an installer cannot be used:
+  `cargo install --git https://github.com/tapyard/appmetrica-cli-rs --tag v0.1.0 --locked`
+- The installers put the prebuilt binary of the latest release in Cargo's bin directory
+  (`~/.cargo/bin`, or `$CARGO_HOME/bin`). Check: `appmetrica-cli-rs --version`.
+- Token: `appmetrica-cli-rs auth set` reads it from stdin into a file (best on your own
+  machine); the `APPMETRICA_TOKEN` variable suits CI, as every child process can read it.
+  `auth login` prints how to get a token; `auth status` checks it.
 
 ## Exit codes
 

@@ -208,6 +208,7 @@ Shared by `logs` and `crashes`.
   - macOS/Linux: `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/tapyard/appmetrica-cli-rs/releases/latest/download/appmetrica-cli-rs-installer.sh | sh`
   - Windows: `powershell -ExecutionPolicy Bypass -c "irm https://github.com/tapyard/appmetrica-cli-rs/releases/latest/download/appmetrica-cli-rs-installer.ps1 | iex"`
   - With Rust: `cargo binstall appmetrica-cli-rs` or `cargo install appmetrica-cli-rs --locked`
+  - Until the crate is published on crates.io, the "With Rust" line in the README, the skill and `guide install` is `cargo install --git https://github.com/tapyard/appmetrica-cli-rs --tag v0.1.0 --locked`; the two crates.io lines replace it in a docs commit after the publish.
 
 ## 11. Testing
 

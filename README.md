@@ -8,17 +8,41 @@ exports, crashes and app management data, printed as compact TSV or JSON.
 **Read-only.** The CLI sends only HTTP `GET` requests; it has no command that creates, changes or
 deletes anything. The Post API has no read endpoints and is not covered.
 
-**Status:** under development; no release yet. Management commands, reports (`report`, `series`,
-`drill`), the offline `catalog` and `guide`, Logs exports (`logs`), `crashes`, `stream`, `push`
-and `get` work today.
+One binary with no runtime to install. It explains itself to people and to coding agents:
+`--help` with examples on every command, an offline `guide` and id `catalog`, and errors that name
+the next step.
 
 ## Install
 
-From source (Rust 1.89 or newer):
+Prebuilt binaries (macOS arm64 and x86_64, Linux x86_64 and aarch64, Windows x86_64); no Rust
+needed.
+
+macOS, Linux:
 
 ```sh
-cargo install --git https://github.com/tapyard/appmetrica-cli-rs --locked
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/tapyard/appmetrica-cli-rs/releases/latest/download/appmetrica-cli-rs-installer.sh | sh
 ```
+
+Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/tapyard/appmetrica-cli-rs/releases/latest/download/appmetrica-cli-rs-installer.ps1 | iex"
+```
+
+The installers take the binary of the latest
+[GitHub Release](https://github.com/tapyard/appmetrica-cli-rs/releases) and put it in Cargo's bin
+directory (`~/.cargo/bin`, or `$CARGO_HOME/bin`). The Windows binary is not code-signed.
+
+With Rust 1.89 or newer, built from source:
+
+```sh
+cargo install --git https://github.com/tapyard/appmetrica-cli-rs --tag v0.1.0 --locked
+```
+
+The crate is not on crates.io yet; `cargo binstall appmetrica-cli-rs` and
+`cargo install appmetrica-cli-rs --locked` will work once it is published.
+
+Check the install with `appmetrica-cli-rs --version`.
 
 ## Token
 
@@ -28,14 +52,58 @@ hit wins:
 1. the `APPMETRICA_TOKEN` environment variable;
 2. the token file written by `appmetrica-cli-rs auth set` (in the config directory below).
 
+There is no interactive login in 0.1.0. `appmetrica-cli-rs auth login` prints the steps to get a
+token by hand:
+
+1. Create your own OAuth app at <https://oauth.yandex.ru/client/new> with the `appmetrica:read`
+   permission and the redirect URI `https://oauth.yandex.ru/verification_code`.
+2. Open `https://oauth.yandex.ru/authorize?response_type=token&client_id=<your client id>` in a
+   browser, allow access and copy the token.
+3. Run `appmetrica-cli-rs auth set` and paste the token (it is read from stdin), or export
+   `APPMETRICA_TOKEN`. Never put the token on a command line.
+
 ```sh
-appmetrica-cli-rs auth set < token.txt   # reads one line from stdin, writes token.json (0600)
+appmetrica-cli-rs auth set               # reads one line from stdin, writes token.json (0600)
+appmetrica-cli-rs auth set < token.txt   # the same from a file
 appmetrica-cli-rs auth status            # source, scope, expiry, then checks access
 appmetrica-cli-rs auth logout            # deletes the token file
-appmetrica-cli-rs auth login             # how to get a token by hand
+appmetrica-cli-rs auth login             # the steps above
 ```
 
-No command prints the token.
+No command prints the token. On your own machine prefer the token file; the environment variable
+suits CI, since every child process can read it.
+
+## Quick start
+
+`1234567` is a placeholder app id; event names and versions are examples.
+
+```sh
+appmetrica-cli-rs auth status   # is the token in place?
+appmetrica-cli-rs apps          # the apps the token can read, with their ids
+appmetrica-cli-rs guide         # ids, filters, recipes, exit codes
+
+# Events by name and version
+appmetrica-cli-rs report --app 1234567 -m ym:ce:allEvents,ym:ce:devices -d ym:ce:eventLabel,ym:ce:appVersionDetails \
+  -f "ym:ce:eventLabel=@'Video_'" --from 2026-12-09 --to today --accuracy full --limit 50
+
+# Crash groups of one release
+appmetrica-cli-rs report --app 1234567 -m ym:cr:crashes,ym:cr:crashDevices -d ym:cr:crashGroupName \
+  -f "ym:cr:operatingSystemInfo=='ios' AND ym:cr:appVersion=='2.4.0'" --sort -ym:cr:crashes --accuracy full
+
+# Events per day, one column per series
+appmetrica-cli-rs series --app 1234567 -m ym:ce:allEvents -d ym:ce:eventLabel,ym:ce:operatingSystemInfo \
+  -f "ym:ce:eventLabel=.('Ad_Impression','Ad_Loaded')" --group day --top 6 --accuracy full
+
+# Which ids exist (offline)
+appmetrica-cli-rs catalog cr --grep version
+
+# Raw event rows to a file (the directory must exist)
+appmetrica-cli-rs logs events --app 1234567 --from "2026-12-10 07:00:00" --to "2026-12-10 15:10:00" --by receive \
+  --where event_name=Video_LoadFailed --fields event_name,event_json,event_datetime,os_name,app_build_number -o tmp/video-failed.csv
+
+# Top crash groups with sample stacks
+appmetrica-cli-rs crashes --app 1234567 --from 2026-11-24 --to 2026-11-30 --os ios --version 2.4.0 --match ExampleViewController --limit 3
+```
 
 ## Config
 
@@ -260,9 +328,31 @@ query parameters with such names (`?token=…`) get the same treatment. App obje
 
 Errors go to stderr as `error: <kind>: <message>`, often followed by `hint: <what to do>`.
 
-## License
+## Agent skill
 
-MIT, see [LICENSE](LICENSE).
+The repo ships one skill, [`skills/appmetrica-cli-rs/SKILL.md`](skills/appmetrica-cli-rs/SKILL.md).
+It tells a coding agent when to reach for this CLI, how to install it, and the rules for tokens
+and exported data; everything else the agent learns from `appmetrica-cli-rs guide`, `catalog` and
+`--help`. Install it with the [`skills`](https://skills.sh/) installer (Node 22.20 or newer):
+
+```sh
+DISABLE_TELEMETRY=1 npx skills add tapyard/appmetrica-cli-rs                             # into this project
+DISABLE_TELEMETRY=1 npx skills add tapyard/appmetrica-cli-rs -g                          # for every project (user level)
+DISABLE_TELEMETRY=1 npx skills add tapyard/appmetrica-cli-rs -a claude-code -a codex -y  # no prompts
+```
+
+- With `-a claude-code -a codex`, a project install writes
+  `.agents/skills/appmetrica-cli-rs/SKILL.md`, the link `.claude/skills/appmetrica-cli-rs` to that
+  folder, and `skills-lock.json`. With `-g` it writes `~/.agents/skills/appmetrica-cli-rs/SKILL.md`,
+  the link `~/.claude/skills/appmetrica-cli-rs` and `~/.agents/.skill-lock.json`.
+- The installer sends anonymous usage data unless `DISABLE_TELEMETRY=1` is set.
+- Without Node, copy the one file to `appmetrica-cli-rs/SKILL.md` in your agent's skills
+  directory: `.claude/skills/` for Claude Code, `.agents/skills/` for Codex and others, in the
+  project or in your home directory.
+
+A line for any project's runbook:
+
+> AppMetrica data: agents may read it with the read-only `appmetrica-cli-rs` CLI (skill `appmetrica-cli-rs`; start with `appmetrica-cli-rs guide`). App id: `<id>`.
 
 ## Development
 
@@ -272,3 +362,8 @@ MIT, see [LICENSE](LICENSE).
 - Enable the pre-commit hook once per clone: `git config core.hooksPath scripts/hooks`.
   The hook needs [gitleaks](https://github.com/gitleaks/gitleaks) installed and refuses to commit
   without it.
+  Scan the whole history: `gitleaks git --redact --config .gitleaks.toml`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
