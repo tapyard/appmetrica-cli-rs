@@ -174,8 +174,8 @@ other management paths answer 401 with JSON. An unknown `/datastream/v1/…` pat
 ## Logs, Data Stream, Push — probed 2026-12-19
 
 Release build, token scope `appmetrica:read`, absolute past windows, one export at a time.
-Requests: probe 1 — 27, probe 4 — 1, probe 5 — 5, real-shape samples — 20; 53 in total,
-counted per HTTP request including polls. The token was found 0 times in every captured
+Requests: probe 1 — 27, probe 4 — 1, probe 5 — 5, real-shape samples — 20; 53 in total
+(Lead checks: 15 requests; phase total 68), counted per HTTP request including polls. The token was found 0 times in every captured
 stdout, stderr and export file.
 
 ### Logs exports
@@ -191,6 +191,9 @@ stdout, stderr and export file.
 - `Cache-Control: no-cache` on a window with a ready file → 202 (`…moved to the end of the
   queue…`, a rebuild); a request with no header right after → 202 (`Wait for result…`), not
   the older file. So `--fresh` does force a new file.
+- During a rebuild, `max-age` polls wait for it: `max-age=30` → 202 `…moved to the end of the
+  queue due to provided Cache-Control restriction.`; 5 s later `max-age=35` → 202 `Wait for
+  result. Progress is 53%` (no second re-queue).
 - The same request again after exit 6 resumed the server job (the re-run finished in seconds).
 - `Shards-Unavailable` was absent on every 200 (without `skip_unavailable_shards`); the summary
   then says `none`.
