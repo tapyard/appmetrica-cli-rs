@@ -1,4 +1,9 @@
+use std::path::PathBuf;
+use std::time::Duration;
+
 use clap::{Args, Parser, Subcommand, ValueEnum};
+
+use crate::logs::{DateBy, Format};
 
 const MAIN_EXAMPLES: &str = "\
 Examples:
@@ -9,6 +14,7 @@ Examples:
   appmetrica-cli-rs report --app 1234567 -m ym:ce:allEvents,ym:ce:devices -d ym:ce:eventLabel --accuracy full
   appmetrica-cli-rs catalog cr --grep version
   appmetrica-cli-rs guide filters
+  appmetrica-cli-rs logs events --app 1234567 --from yesterday --to yesterday -o events.csv
   appmetrica-cli-rs get /management/v1/application/1234567
   appmetrica-cli-rs get /stat/v1/data --param ids=1234567 --param metrics=ym:ce:allEvents";
 
@@ -152,14 +158,9 @@ Examples:
   appmetrica-cli-rs guide
   appmetrica-cli-rs guide filters")]
     Guide(GuideArgs),
-    /// Logs API commands
-    #[command(after_help = "\
-Examples:
-  appmetrica-cli-rs logs status")]
-    Logs {
-        #[command(subcommand)]
-        command: LogsCommand,
-    },
+    /// Logs API: export a table's raw rows to a file, list queued exports, check availability
+    #[command(after_help = logs_after_help())]
+    Logs(LogsArgs),
     /// GET any API path; prints the body after the secrets filter
     #[command(after_help = "\
 Examples:
@@ -351,6 +352,78 @@ Examples:
     Categories,
 }
 
+fn logs_after_help() -> String {
+    format!(
+        "\
+Examples:
+  appmetrica-cli-rs logs events --app 1234567 --from yesterday --to yesterday -o events.csv
+  appmetrica-cli-rs logs events --app 1234567 --fields event_name,event_datetime,appmetrica_device_id --where event_name=Video_Load --from 2026-12-01 --to 2026-12-07 -o video_load.csv --head 5
+  appmetrica-cli-rs logs crashes --app 1234567 --from 2daysAgo --format json -o crashes.json --wait 30m
+  appmetrica-cli-rs logs sessions_starts --app 1234567 --from today --limit 1000 -o -
+  appmetrica-cli-rs logs push_tokens --app 1234567 -o push_tokens.csv
+  appmetrica-cli-rs logs queue --app 1234567
+  appmetrica-cli-rs logs status
+
+Tables: {}
+Fields: appmetrica-cli-rs catalog logs <table>. Dates are in the app's time zone; an end of now or
+today is rounded down to 10 minutes. The server prepares a file while the command polls (5, 10, 20,
+then every 30 s within --wait); exit 6 means still preparing: run the same command again.",
+        crate::catalog::logs_tables().join(", ")
+    )
+}
+
+/// `logs <table> [flags]`, or `logs queue` / `logs status`.
+#[derive(Args)]
+#[command(args_conflicts_with_subcommands = true)]
+pub struct LogsArgs {
+    /// Export table, e.g. events (listed below)
+    #[arg(value_name = "TABLE")]
+    pub table: Option<String>,
+    /// Comma-separated fields, or default (the table's preset, see catalog logs <table>)
+    #[arg(
+        long,
+        value_name = "LIST",
+        value_delimiter = ',',
+        default_value = "default"
+    )]
+    pub fields: Vec<String>,
+    /// Start: YYYY-MM-DD, "YYYY-MM-DD HH:MM:SS", today, yesterday or NdaysAgo (required where the table has dates)
+    #[arg(long, value_name = "DATE")]
+    pub from: Option<String>,
+    /// End: the same forms or now [default: now]
+    #[arg(long, value_name = "DATE")]
+    pub to: Option<String>,
+    /// Which time the window applies to
+    #[arg(long, value_enum, default_value_t = DateBy::Create)]
+    pub by: DateBy,
+    /// Keep rows whose field equals the value (sent as FIELD=VALUE), repeatable
+    #[arg(long = "where", value_name = "FIELD=VALUE", value_parser = parse_param)]
+    pub wheres: Vec<(String, String)>,
+    /// Most rows to export (which rows is not guaranteed)
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u64).range(1..))]
+    pub limit: Option<u64>,
+    /// File format
+    #[arg(long, value_enum, default_value_t = Format::Csv)]
+    pub format: Format,
+    /// Output file (written as FILE.part, renamed when complete), or - for stdout
+    #[arg(short, long, value_name = "FILE")]
+    pub output: Option<PathBuf>,
+    /// How long to poll while the server prepares the file: 90s, 30m, 2h or seconds
+    #[arg(long, value_name = "TIME", default_value = "90s", value_parser = crate::logs::parse_wait)]
+    pub wait: Duration,
+    /// Make the server build a new file instead of reusing one
+    #[arg(long)]
+    pub fresh: bool,
+    /// Export what the available shards have (sent as skip_unavailable_shards=true)
+    #[arg(long)]
+    pub allow_partial: bool,
+    /// After writing the file, print its header and first N rows as TSV (csv only)
+    #[arg(long, value_name = "N")]
+    pub head: Option<usize>,
+    #[command(subcommand)]
+    pub command: Option<LogsCommand>,
+}
+
 #[derive(Subcommand)]
 pub enum LogsCommand {
     /// Show whether the Logs API is available
@@ -359,6 +432,14 @@ Examples:
   appmetrica-cli-rs logs status
   appmetrica-cli-rs logs status --raw")]
     Status,
+    /// List the app's queued and running exports
+    ///
+    /// Logs API reference: "List of active export requests".
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs logs queue --app 1234567
+  appmetrica-cli-rs logs queue --app 1234567 --json")]
+    Queue,
 }
 
 #[derive(Args)]

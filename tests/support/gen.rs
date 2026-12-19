@@ -366,3 +366,81 @@ pub fn bytime(
     }
     Value::Object(body)
 }
+
+const LOGS_FIELDS: &str = include_str!("../../data/logs-fields.tsv");
+const EVENT_NAMES: [&str; 4] = ["Video_Load", "Purchase_", "Ad_Impression", "Level_Start"];
+const WORDS: [&str; 5] = ["alpha", "beta", "gamma", "delta", "omega"];
+
+/// Seeded rows of generic values for Logs `table`, typed by `data/logs-fields.tsv`: integers,
+/// `…datetime` strings, `…timestamp` numbers, event names, words. In every third row a free-text
+/// string cell carries a newline, double quotes and a comma (like stacks and `event_json`).
+fn logs_rows(seed: u64, table: &str, fields: &[&str], rows: usize) -> Vec<Vec<Value>> {
+    let mut rng = StdRng::seed_from_u64(seed);
+    let kinds: Vec<&str> = fields
+        .iter()
+        .map(|field| {
+            LOGS_FIELDS
+                .lines()
+                .map(|l| l.split('\t').collect::<Vec<_>>())
+                .find(|c| c[0] == table && c[1] == *field)
+                .map_or("string", |c| c[2])
+        })
+        .collect();
+    (0..rows)
+        .map(|i| {
+            fields
+                .iter()
+                .zip(&kinds)
+                .map(|(field, kind)| {
+                    if field.ends_with("timestamp") || *kind == "integer" {
+                        json!(rng.random_range(1_700_000_000..1_800_000_000u64))
+                    } else if field.ends_with("datetime") {
+                        json!(date(&mut rng))
+                    } else if field.ends_with("event_name") {
+                        json!(EVENT_NAMES[rng.random_range(0..EVENT_NAMES.len())])
+                    } else if i % 3 == 2 && (field.ends_with("json") || *field == "crash") {
+                        json!(format!(
+                            "{} line\n\"quoted\", {}",
+                            WORDS[i % WORDS.len()],
+                            hex(&mut rng, 6)
+                        ))
+                    } else {
+                        json!(format!(
+                            "{}_{}",
+                            WORDS[rng.random_range(0..WORDS.len())],
+                            hex(&mut rng, 4)
+                        ))
+                    }
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// A Logs CSV export: header `fields`, then `rows` rows (see `logs_rows`), quoted as needed.
+pub fn logs_csv(seed: u64, table: &str, fields: &[&str], rows: usize) -> Vec<u8> {
+    let mut writer = csv::Writer::from_writer(Vec::new());
+    writer.write_record(fields).unwrap();
+    for row in logs_rows(seed, table, fields, rows) {
+        writer
+            .write_record(row.iter().map(|v| match v {
+                Value::String(s) => s.clone(),
+                other => other.to_string(),
+            }))
+            .unwrap();
+    }
+    writer.into_inner().unwrap()
+}
+
+/// A Logs JSON export: `{"data":[{field: value, …}, …]}` with the rows of `logs_rows`.
+pub fn logs_json(seed: u64, table: &str, fields: &[&str], rows: usize) -> Vec<u8> {
+    let data: Vec<Value> = logs_rows(seed, table, fields, rows)
+        .into_iter()
+        .map(|row| {
+            let object: serde_json::Map<String, Value> =
+                fields.iter().map(|f| f.to_string()).zip(row).collect();
+            Value::Object(object)
+        })
+        .collect();
+    serde_json::to_vec(&json!({ "data": data })).unwrap()
+}

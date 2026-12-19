@@ -1,5 +1,6 @@
 //! The only module that talks HTTP, and only with GET.
 
+use std::io::Read;
 use std::sync::Arc;
 use std::thread::sleep;
 use std::time::Duration;
@@ -22,6 +23,8 @@ const RETRY_DELAYS: [Duration; 3] = [
 ];
 const BODY_LIMIT: u64 = 256 * 1024 * 1024;
 const EXCERPT_CHARS: usize = 200;
+/// A raw body (a Logs export) has no total time cap, only this much silence per read.
+const RAW_READ_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub struct Client {
     agent: Agent,
@@ -59,6 +62,64 @@ impl Client {
         }
     }
 
+    /// The same agent and token for another, already validated base URL.
+    #[cfg_attr(not(test), expect(dead_code, reason = "used by the push commands"))]
+    pub fn with_base(&self, base: &str) -> Client {
+        Client {
+            agent: self.agent.clone(),
+            host: base.trim_end_matches('/').to_string(),
+            token: self.token.clone(),
+        }
+    }
+
+    /// `s` with the token and any `Authorization:` value masked.
+    pub fn redact(&self, s: &str) -> String {
+        redact_token(s, &self.token)
+    }
+
+    /// One GET with no retry and no status mapping; the body is read as a stream (gzip decoded)
+    /// with no size cap and no total time cap, only `RAW_READ_TIMEOUT` per read.
+    pub fn get_raw(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        headers: &[(&str, String)],
+    ) -> Result<RawResponse, AppError> {
+        let mut request = self
+            .agent
+            .get(format!("{}{}", self.host, path))
+            .config()
+            .timeout_global(None)
+            .timeout_per_read(Some(RAW_READ_TIMEOUT))
+            .build()
+            .header("Authorization", format!("OAuth {}", self.token))
+            .query_pairs(query.iter().map(|(k, v)| (*k, v.as_str())));
+        for (name, value) in headers {
+            request = request.header(*name, value);
+        }
+        let response = request
+            .call()
+            .map_err(|e| self.redact_error(transport_error(e)))?;
+        Ok(RawResponse {
+            status: response.status().as_u16(),
+            response,
+        })
+    }
+
+    /// The API's error text of a raw response (as in `get_json` errors), secrets filtered and the
+    /// token redacted; whole, so the caller can scan it before cutting it with `excerpt`.
+    pub fn error_message(&self, raw: &mut RawResponse) -> String {
+        api_message(&mut raw.response, &self.token)
+    }
+
+    fn redact_error(&self, e: AppError) -> AppError {
+        AppError {
+            message: self.redact(&e.message),
+            hint: e.hint.map(|h| self.redact(&h)),
+            ..e
+        }
+    }
+
     /// GETs `path` and returns its JSON body after the secrets filter.
     pub fn get_json(&self, path: &str, query: &[(&str, String)]) -> Result<Value, AppError> {
         self.get(path, query, false)
@@ -76,11 +137,7 @@ impl Client {
 
     fn get(&self, path: &str, query: &[(&str, String)], id_hints: bool) -> Result<Value, AppError> {
         self.fetch_json(path, query, id_hints)
-            .map_err(|e| AppError {
-                message: redact_token(&e.message, &self.token),
-                hint: e.hint.map(|h| redact_token(&h, &self.token)),
-                ..e
-            })
+            .map_err(|e| self.redact_error(e))
     }
 
     fn fetch_json(
@@ -131,6 +188,25 @@ impl Client {
                 }
             };
         }
+    }
+}
+
+/// A response whose status the caller interprets; the body is a stream.
+pub struct RawResponse {
+    pub status: u16,
+    response: Response<ureq::Body>,
+}
+
+impl RawResponse {
+    /// The first value of header `name` (case-insensitive), if it is text.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.response.headers().get(name)?.to_str().ok()
+    }
+
+    /// The body, gzip decoded, read as it arrives. A connection closed before the announced
+    /// length is a read error.
+    pub fn body(&mut self) -> impl Read + '_ {
+        self.response.body_mut().as_reader()
     }
 }
 
@@ -215,7 +291,7 @@ fn api_message(response: &mut Response<ureq::Body>, token: &str) -> String {
 
 /// At most `EXCERPT_CHARS` of `message` for display. Server text may carry terminal escape
 /// sequences; only tabs survive among control chars.
-fn excerpt(message: &str) -> String {
+pub fn excerpt(message: &str) -> String {
     let excerpt: String = message
         .trim()
         .chars()
@@ -232,6 +308,138 @@ fn excerpt(message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
+    use std::net::TcpListener;
+    use std::thread::{self, JoinHandle};
+
+    const TOKEN: &str = "unit-test-token";
+
+    /// A one-shot HTTP server: answers the first request with `response`, returns its head.
+    fn serve(response: Vec<u8>) -> (Client, JoinHandle<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let settings = Settings {
+            host: format!("http://{}", listener.local_addr().unwrap()),
+            app: Ok(None),
+            no_proxy: true,
+        };
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut head = Vec::new();
+            let mut buf = [0; 1024];
+            while !head.ends_with(b"\r\n\r\n") {
+                let n = stream.read(&mut buf).unwrap();
+                if n == 0 {
+                    break;
+                }
+                head.extend_from_slice(&buf[..n]);
+            }
+            stream.write_all(&response).unwrap();
+            String::from_utf8_lossy(&head).to_ascii_lowercase()
+        });
+        (Client::new(&settings, TOKEN.to_string()), server)
+    }
+
+    fn reply(status: &str, headers: &str, body: &[u8]) -> Vec<u8> {
+        let mut out = format!(
+            "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .into_bytes();
+        out.extend_from_slice(body);
+        out
+    }
+
+    #[test]
+    fn get_raw_one_attempt_no_status_mapping() {
+        let (client, server) = serve(reply("503 Busy", "", b"busy"));
+        let mut raw = client
+            .get_raw(
+                "/logs/v1/export/events.csv",
+                &[
+                    ("application_id", "1234567".into()),
+                    ("fields", "a b".into()),
+                ],
+                &[
+                    ("Accept", "*/*".into()),
+                    ("Cache-Control", "no-cache".into()),
+                ],
+            )
+            .unwrap();
+        assert_eq!(raw.status, 503);
+        let mut text = String::new();
+        raw.body().read_to_string(&mut text).unwrap();
+        assert_eq!(text, "busy");
+        let head = server.join().unwrap();
+        assert!(head.starts_with(
+            "get /logs/v1/export/events.csv?application_id=1234567&fields=a%20b http/1.1\r\n"
+        ));
+        assert!(head.contains("\r\naccept: */*\r\n"), "{head}");
+        assert!(head.contains("\r\ncache-control: no-cache\r\n"), "{head}");
+        assert!(head.contains(&format!("\r\nauthorization: oauth {TOKEN}\r\n")));
+    }
+
+    #[test]
+    fn get_raw_streams_gzip_body_and_reads_headers() {
+        let plain = b"a,b\n1,\"x\ny\"\n".repeat(1000);
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gz.write_all(&plain).unwrap();
+        let body = gz.finish().unwrap();
+        let (client, server) = serve(reply(
+            "200 OK",
+            "Content-Encoding: gzip\r\nShards-Unavailable: 0\r\n",
+            &body,
+        ));
+        let mut raw = client.get_raw("/x", &[], &[]).unwrap();
+        assert_eq!(raw.header("shards-unavailable"), Some("0"));
+        assert_eq!(raw.header("SHARDS-UNAVAILABLE"), Some("0"));
+        assert_eq!(raw.header("x-missing"), None);
+        let mut got = Vec::new();
+        raw.body().read_to_end(&mut got).unwrap();
+        assert_eq!(got, plain);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn get_raw_error_text_and_transport_errors_redacted() {
+        let body =
+            format!(r#"{{"errors":[{{"message":"bad field x{TOKEN}"}},{{"message":"two"}}]}}"#);
+        let (client, server) = serve(reply("400 Bad Request", "", body.as_bytes()));
+        let mut raw = client.get_raw("/x", &[], &[]).unwrap();
+        assert_eq!(client.error_message(&mut raw), "bad field x<redacted>; two");
+        server.join().unwrap();
+
+        let settings = Settings {
+            host: "http://127.0.0.1:9".to_string(),
+            app: Ok(None),
+            no_proxy: true,
+        };
+        let client = Client::new(&settings, TOKEN.to_string());
+        let err = client
+            .get_raw(&format!("/{TOKEN}"), &[], &[])
+            .err()
+            .unwrap();
+        assert_eq!(err.kind, crate::error::ErrorKind::Network);
+        assert!(!err.message.contains(TOKEN));
+    }
+
+    #[test]
+    fn with_base_keeps_token() {
+        let (other, server) = serve(reply("200 OK", "", b"{}"));
+        let settings = Settings {
+            host: "https://api.example.com".to_string(),
+            app: Ok(None),
+            no_proxy: true,
+        };
+        let client =
+            Client::new(&settings, TOKEN.to_string()).with_base(&format!("{}/", other.host));
+        assert_eq!(
+            client.get_json("/push/v1/x", &[]).unwrap(),
+            serde_json::json!({})
+        );
+        let head = server.join().unwrap();
+        assert!(head.starts_with("get /push/v1/x http/1.1"), "{head}");
+        assert!(head.contains(&format!("authorization: oauth {TOKEN}")));
+    }
 
     #[test]
     fn id_hint_scans_only_reporting_400s() {

@@ -558,6 +558,14 @@ pub fn logs_fields(table: &str) -> Vec<&'static LogsField> {
     data().logs.iter().filter(|f| f.table == table).collect()
 }
 
+/// The field of Logs `table` closest to `name` (ranked as in `nearest`), only when it is a
+/// plausible typo: at most a third of `name`'s length in edits.
+pub fn nearest_logs_field(table: &str, name: &str) -> Option<&'static str> {
+    let fields = logs_fields(table);
+    let (dist, best) = closest(name, fields.iter().map(|f| (f.field, f.field)))?;
+    (dist * 3 <= name.chars().count()).then_some(best)
+}
+
 /// Logs export tables, sorted.
 pub fn logs_tables() -> Vec<&'static str> {
     let mut tables: Vec<&str> = data().logs.iter().map(|f| f.table).collect();
@@ -847,6 +855,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn nearest_logs_field_within_table() {
+        assert_eq!(
+            nearest_logs_field("events", "event_nme"),
+            Some("event_name")
+        );
+        assert_eq!(
+            nearest_logs_field("crashes", "crash_grop_id"),
+            Some("crash_group_id")
+        );
+        // Only the table's own fields, and only plausible typos.
+        assert_eq!(nearest_logs_field("events", "zzzzzzzz"), None);
+        assert_eq!(nearest_logs_field("no_such_table", "event_name"), None);
     }
 
     #[test]

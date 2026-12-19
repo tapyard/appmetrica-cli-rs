@@ -4,6 +4,7 @@ mod cli;
 mod client;
 mod config;
 mod error;
+mod logs;
 mod mgmt;
 mod output;
 mod redact;
@@ -14,8 +15,8 @@ use std::process::ExitCode;
 
 use crate::auth::TokenSource;
 use crate::cli::{
-    AppCommand, AuthCommand, CatalogArgs, CatalogCommand, Cli, Command, Global, LogsCommand,
-    PageArgs, QueryArgs,
+    AppCommand, AuthCommand, CatalogArgs, CatalogCommand, Cli, Command, Global, LogsArgs,
+    LogsCommand, PageArgs, QueryArgs,
 };
 use crate::client::Client;
 use crate::config::Settings;
@@ -24,7 +25,8 @@ use crate::output::{Cell, Mode, Table};
 use crate::redact::redact_token;
 use crate::report::Report;
 
-/// Everything printed on stdout is collected here and redacted before it is written.
+/// Everything printed on stdout is collected here and redacted before it is written. The one
+/// exception is a Logs export to `-o -`: its bytes are data and stream straight to stdout.
 struct Ctx {
     out: Vec<u8>,
     token: Option<String>,
@@ -194,12 +196,23 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
         }
         Command::Catalog(args) => catalog_command(ctx, &cli.global, args),
         Command::Guide(args) => print(ctx, guide(args.topic.as_deref())?),
-        Command::Logs {
-            command: LogsCommand::Status,
-        } => {
-            let body = fetch(ctx, &cli.global, mgmt::LOGS_STATUS_PATH, &[])?;
-            emit(ctx, &cli.global, &body, mgmt::status_table)
-        }
+        Command::Logs(args) => match args.command {
+            Some(LogsCommand::Status) => {
+                let body = fetch(ctx, &cli.global, mgmt::LOGS_STATUS_PATH, &[])?;
+                emit(ctx, &cli.global, &body, mgmt::status_table)
+            }
+            Some(LogsCommand::Queue) => {
+                let settings = settings(&cli.global)?;
+                let id = require_app(None, &settings)?;
+                let body = ctx
+                    .client(&settings)?
+                    .get_json(logs::QUEUE_PATH, &[("application_id", id.to_string())])?;
+                emit(ctx, &cli.global, &body, |b| {
+                    Ok(mgmt::generic_table(b, None))
+                })
+            }
+            None => logs_export(ctx, &cli.global, args),
+        },
         Command::Get(args) => {
             if !args.path.starts_with('/') {
                 return Err(AppError::usage(format!(
@@ -347,6 +360,65 @@ fn unknown_id_warnings(args: &QueryArgs, page: Option<&PageArgs>, token: &str) -
                 .collect()
         })
         .collect()
+}
+
+/// `logs <table>`: one export into `-o FILE` (or stdout), then the summary line on stderr.
+fn logs_export(ctx: &mut Ctx, global: &Global, args: LogsArgs) -> Result<(), AppError> {
+    let Some(table) = args.table else {
+        return Err(AppError::usage("name a Logs table, or queue or status")
+            .with_hint(format!("tables: {}", catalog::logs_tables().join(", "))));
+    };
+    // Checked again by the engine; here so a wrong name fails before the token is needed.
+    logs::check_table(&table)?;
+    if global.json || global.raw {
+        return Err(
+            AppError::usage("--json and --raw do not apply to Logs exports")
+                .with_hint("use --format json"),
+        );
+    }
+    let out = match args.output {
+        None => {
+            return Err(AppError::usage("`logs <table>` needs -o FILE")
+                .with_hint(format!("-o {table}.csv, or -o - for stdout")));
+        }
+        Some(path) if path.as_os_str() == "-" => logs::Output::Stdout,
+        Some(path) => logs::Output::File(path),
+    };
+    if args.head.is_some() {
+        if out == logs::Output::Stdout {
+            return Err(AppError::usage("--head needs -o FILE, not -o -"));
+        }
+        if args.format != logs::Format::Csv {
+            return Err(AppError::usage("--head works only with --format csv"));
+        }
+    }
+    let settings = settings(global)?;
+    let app = require_app(None, &settings)?;
+    let client = ctx.client(&settings)?;
+    let req = logs::ExportReq {
+        app,
+        table,
+        fields: args.fields,
+        limit: args.limit,
+        from: args.from,
+        to: args.to,
+        by: args.by,
+        wheres: args.wheres,
+        format: args.format,
+        allow_partial: args.allow_partial,
+        fresh: args.fresh,
+        wait: args.wait,
+    };
+    let result = logs::export(&client, &req, out, !global.quiet)?;
+    if result.closed_early {
+        return Ok(());
+    }
+    eprintln!("{}", client.redact(&result.summary()));
+    if let (Some(n), Some(path)) = (args.head, &result.path) {
+        let table = logs::head(path, n)?;
+        output::render(&table, Mode::Tsv, &mut ctx.out).map_err(write_error)?;
+    }
+    Ok(())
 }
 
 /// `catalog`: offline, so it never resolves settings or the token.
