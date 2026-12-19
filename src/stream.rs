@@ -160,13 +160,7 @@ pub fn download(
     match status {
         200 => {
             let written =
-                logs::write_stream(&mut response.body(), out, Count::Nothing).map_err(|e| {
-                    if e.kind == ErrorKind::Network {
-                        e.with_hint(CUT_HINT)
-                    } else {
-                        e
-                    }
-                })?;
+                logs::write_stream(&mut response.body(), out, Count::Nothing).map_err(cut_hint)?;
             Ok((!written.closed_early).then_some(written.bytes))
         }
         401 | 403 => {
@@ -200,6 +194,16 @@ pub fn download(
                 error
             })
         }
+    }
+}
+
+/// A cut body (a network error with no hint) gets the run-again hint; a local write error
+/// keeps its own (free space, rename).
+fn cut_hint(e: AppError) -> AppError {
+    if e.kind == ErrorKind::Network && e.hint.is_none() {
+        e.with_hint(CUT_HINT)
+    } else {
+        e
     }
 }
 
@@ -337,6 +341,16 @@ mod tests {
         assert_eq!(page.hint.as_deref(), Some(ACCESS_HINT));
         let bad = read_error(AppError::api("HTTP 400: <!DOCTYPE html><html></html>"));
         assert_eq!(bad.message, "HTTP 400 (no JSON body)");
+    }
+
+    #[test]
+    fn cut_hint_keeps_write_hints() {
+        let cut = cut_hint(AppError::network("body cut"));
+        assert_eq!(cut.hint.as_deref(), Some(CUT_HINT));
+        let full = cut_hint(AppError::network("disk full").with_hint("free some space"));
+        assert_eq!(full.hint.as_deref(), Some("free some space"));
+        let usage = cut_hint(AppError::usage("x"));
+        assert_eq!(usage.hint, None);
     }
 
     #[test]

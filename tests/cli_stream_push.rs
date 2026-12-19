@@ -18,6 +18,16 @@ fn run(fake: &Fake, home: &TempDir, env: &[(&str, &str)], args: &[&str]) -> Outp
     cmd.output().unwrap()
 }
 
+/// File names in `dir`, sorted.
+fn names(dir: &TempDir) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
 fn pairs(q: &[(String, String)]) -> Vec<(&str, &str)> {
     q.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect()
 }
@@ -114,7 +124,7 @@ fn stream_download_part_rename() {
     );
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
     assert_eq!(fs::read(&file).unwrap(), body);
-    assert!(!dir.path().join("events.csv.part").exists());
+    assert_eq!(names(&dir), ["events.csv"], "only the target file remains");
     let req = &fake.requests()[0];
     assert_eq!(req.path, "/datastream/v1/application/1234567/data");
     assert_eq!(
@@ -175,7 +185,11 @@ fn stream_download_cut_body_removes_part() {
     assert_eq!(out.status.code(), Some(7), "{}", text(&out.stderr));
     assert!(text(&out.stderr).contains("hint: the download was cut"));
     assert!(!file.exists());
-    assert!(!dir.path().join("w.csv.part").exists());
+    assert!(
+        names(&dir).is_empty(),
+        "no target and no part file: {:?}",
+        names(&dir)
+    );
 }
 
 #[test]
@@ -245,6 +259,7 @@ fn no_data_404_hint() {
         stderr.contains("hint: pick a window from: appmetrica-cli-rs stream status --app 1234567")
     );
     assert!(!file.exists());
+    assert!(names(&dir).is_empty(), "{:?}", names(&dir));
 }
 
 #[test]
