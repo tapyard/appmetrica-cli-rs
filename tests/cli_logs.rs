@@ -255,6 +255,28 @@ fn retry_headers_bounded_by_the_rest_of_the_budget() {
 }
 
 #[test]
+fn five_digit_years_are_usage_errors() {
+    let home = TempDir::new().unwrap();
+    for (from, to) in [
+        ("+262142-12-01", "+262142-12-31"),
+        ("2026-12-01", "+262142-12-31"),
+        ("2026-12-01", "10000-01-01 00:00:00"),
+    ] {
+        let fake = Fake::start(vec![]);
+        let out = logs(
+            &fake,
+            &home,
+            &[
+                "events", "--from", from, "--to", to, "--wait", "0", "-o", "-",
+            ],
+        );
+        assert_eq!(code(&out), Some(2), "{from} {to}: {}", text(&out.stderr));
+        assert!(text(&out.stderr).contains("expected YYYY-MM-DD"));
+        assert!(fake.requests().is_empty());
+    }
+}
+
+#[test]
 fn exit_6_hint_pins_relative_window() {
     let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
     let fake = Fake::start(vec![app(-18_000), wait()]);

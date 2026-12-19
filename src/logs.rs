@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use chrono::{DateTime, Days, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, Timelike, Utc};
+use chrono::{
+    DateTime, Datelike, Days, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, Timelike, Utc,
+};
 use clap::ValueEnum;
 use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
@@ -576,11 +578,17 @@ fn cache_control(end: When, until: NaiveDateTime, now: DateTime<Utc>) -> Option<
     if matches!(end, When::Today | When::Now | When::DaysAgo(0)) {
         return Some(MAX_AGE.to_string());
     }
-    let ended_everywhere = until + LATEST_ZONE_LAG;
+    // Out of chrono's range (never with four-digit years): treat as not ended yet.
+    let Some(ended_everywhere) = until.checked_add_signed(LATEST_ZONE_LAG) else {
+        return Some(MAX_AGE.to_string());
+    };
     let now = now.naive_utc();
     if now < ended_everywhere {
         Some(MAX_AGE.to_string())
-    } else if now < ended_everywhere + SERVER_KEEPS {
+    } else if ended_everywhere
+        .checked_add_signed(SERVER_KEEPS)
+        .is_some_and(|kept_until| now < kept_until)
+    {
         Some(format!(
             "max-age={}",
             (now - ended_everywhere).num_seconds()
@@ -613,7 +621,7 @@ pub fn resolve_days(
     } else {
         0
     };
-    let today = (now().naive_utc() + TimeDelta::seconds(offset.into())).date();
+    let today = local_now(now(), offset)?.date();
     let day = |w: When| match w {
         When::At(dt, _) => Ok(dt.date()),
         When::Today | When::Now => Ok(today),
@@ -629,6 +637,13 @@ pub fn resolve_days(
         )));
     }
     Ok((since.to_string(), until.to_string()))
+}
+
+/// `now` read in a zone `offset` seconds east of UTC.
+fn local_now(now: DateTime<Utc>, offset: i32) -> Result<NaiveDateTime, AppError> {
+    now.naive_utc()
+        .checked_add_signed(TimeDelta::seconds(offset.into()))
+        .ok_or_else(|| AppError::usage(format!("the time zone offset {offset} s is out of range")))
 }
 
 /// "Now": the clock, or the test-only `APPMETRICA_TEST_NOW` (RFC 3339) for the integration tests.
@@ -680,6 +695,8 @@ fn parse_when(s: &str, flag: &str) -> Result<When, AppError> {
             }
         }
     };
+    // Four-digit years only: chrono also reads `+262142-12-01`, at the edge of its range.
+    let when = when.filter(|w| !matches!(w, When::At(dt, _) if !(1..=9999).contains(&dt.year())));
     when.ok_or_else(|| {
         let now = if flag == "--to" { ", now" } else { "" };
         AppError::usage(format!(
@@ -700,7 +717,7 @@ pub fn resolve_window(
     tz_offset_secs: i32,
     now: DateTime<Utc>,
 ) -> Result<(String, String), AppError> {
-    let local = now.naive_utc() + TimeDelta::seconds(tz_offset_secs.into());
+    let local = local_now(now, tz_offset_secs)?;
     let today = local.date();
     let day = |n: u64| {
         today
