@@ -219,6 +219,33 @@ fn encoded_query_names_are_redacted() {
         "id\tpostback\n1\thttps://demo.invalid/path?%74oken=<redacted>&x=2\n# rows 1\n"
     );
 
+    // Names with other legal characters: the whole name is decoded.
+    for name in ["access+%74oken", "access%20%74oken", "x:secret"] {
+        let body = json!({ "partners": [{ "id": 1, "postback": url(name) }] });
+        let fake = Fake::start(vec![
+            Reply::json(200, &body),
+            Reply::json(200, &body),
+            Reply::json(200, &body),
+            Reply::text(400, &format!("bad callback {}", url(name))),
+        ]);
+        let masked = format!("https://demo.invalid/path?{name}=<redacted>&x=2");
+        let out = run(&fake, &home, &["partners"]);
+        assert_eq!(
+            text(&out.stdout),
+            format!("id\tpostback\n1\t{masked}\n# rows 1\n")
+        );
+        let out = run(&fake, &home, &["partners", "--json"]);
+        let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(doc["rows"], json!([[1, masked]]));
+        let out = run(&fake, &home, &["get", "/x"]);
+        let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(doc["partners"][0]["postback"], json!(masked));
+        let out = run(&fake, &home, &["get", "/x"]);
+        assert_eq!(out.status.code(), Some(4));
+        assert_clean(&out, WRITE_KEY);
+        assert!(text(&out.stderr).contains(&masked), "{}", text(&out.stderr));
+    }
+
     // An API error: JSON message and plain text.
     for reply in [
         Reply::json(

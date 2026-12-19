@@ -42,29 +42,31 @@ pub fn redact_secrets(v: &mut Value) {
             }
         }
         Value::Array(items) => items.iter_mut().for_each(redact_secrets),
-        Value::String(s) if s.contains(['?', '&']) => *s = redact_query_secrets(s),
+        Value::String(s) if s.contains(['?', '&', ';']) => *s = redact_query_secrets(s),
         _ => {}
     }
 }
 
 /// In URL-like text, replaces the value of every secret-looking query pair, e.g.
-/// `?token=abc&b=2` → `?token=<redacted>&b=2`. A pair starts right after `?` or `&` (text before
-/// the first of them, such as a URL path, is never a pair), its name is non-empty and made of
-/// `[A-Za-z0-9_.-[]%]`, and its value ends at the next `&`, `#` or the end of the string. The
-/// name is percent-decoded for the check (`api%5Fkey`, `%74oken`) and printed as it was written.
+/// `?token=abc&b=2` → `?token=<redacted>&b=2`. A pair starts right after `?`, `&` or `;` (text
+/// before the first of them, such as a URL path, is never a pair). Its name is everything up to
+/// the first `=`; a delimiter, `#`, a blank or a control character before that `=` means there
+/// is no pair here. The whole name is decoded for the check (`+` as a space, then percent
+/// escapes: `api%5Fkey`, `access+%74oken`), so any legal spelling of a secret name counts. The
+/// value, replaced whole, ends at the next `&`, `#` or the end of the string; the name and all
+/// other pairs are printed as they were written.
 fn redact_query_secrets(s: &str) -> String {
-    let is_name_char = |c: char| c.is_ascii_alphanumeric() || "_.-[]%".contains(c);
+    let ends_name = |c: char| "=?&;#".contains(c) || c.is_whitespace() || c.is_control();
     let mut out = String::with_capacity(s.len());
     let mut pos = 0;
-    while let Some(found) = s[pos..].find(['?', '&']) {
+    while let Some(found) = s[pos..].find(['?', '&', ';']) {
         // The delimiters are ASCII, so these offsets are char boundaries.
         let name_start = pos + found + 1;
         out.push_str(&s[pos..name_start]);
         let rest = &s[name_start..];
-        let name_len = rest.find(|c| !is_name_char(c)).unwrap_or(rest.len());
+        let name_len = rest.find(ends_name).unwrap_or(rest.len());
         let name = &rest[..name_len];
-        if name_len > 0 && rest[name_len..].starts_with('=') && is_secret_key(&percent_decode(name))
-        {
+        if name_len > 0 && rest[name_len..].starts_with('=') && is_secret_key(&decode_name(name)) {
             let value_start = name_start + name_len + 1;
             let value_end = s[value_start..]
                 .find(['&', '#'])
@@ -81,8 +83,9 @@ fn redact_query_secrets(s: &str) -> String {
     out
 }
 
-/// `name` (ASCII) with each `%XX` escape decoded once; a malformed escape stays as written.
-fn percent_decode(name: &str) -> String {
+/// A query name as a server reads it: `+` is a space and each `%XX` escape is decoded, once; a
+/// malformed escape stays as written.
+fn decode_name(name: &str) -> String {
     let bytes = name.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -96,7 +99,7 @@ fn percent_decode(name: &str) -> String {
                 i += 3;
             }
             _ => {
-                out.push(bytes[i]);
+                out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] });
                 i += 1;
             }
         }
@@ -278,6 +281,28 @@ mod tests {
             ("?%2574oken=a", "?%2574oken=a"),
             ("?tok%en=a&x%=1&%zz=2", "?tok%en=a&x%=1&%zz=2"),
             ("?name%5Fx=a", "?name%5Fx=a"),
+            // The whole name counts, whatever legal characters it holds.
+            (
+                "?access+%74oken=synthetic&x=3",
+                "?access+%74oken=<redacted>&x=3",
+            ),
+            (
+                "?access%20%74oken=synthetic",
+                "?access%20%74oken=<redacted>",
+            ),
+            ("?x:secret=abc&y=1", "?x:secret=<redacted>&y=1"),
+            (
+                "?a=1;x!password(1)=abc;b=2&c=3",
+                "?a=1;x!password(1)=<redacted>&c=3",
+            ),
+            ("?q=1&кл%74oken=abc", "?q=1&кл%74oken=<redacted>"),
+            // Unrelated pairs and their spelling stay; prose is not a pair.
+            ("?a+b=1&c%20d=2;e:f=3", "?a+b=1&c%20d=2;e:f=3"),
+            (
+                "note; token = 5, a &token =1",
+                "note; token = 5, a &token =1",
+            ),
+            ("?token", "?token"),
         ] {
             let mut v = json!(input);
             redact_secrets(&mut v);
