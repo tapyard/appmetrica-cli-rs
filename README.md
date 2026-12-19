@@ -52,7 +52,8 @@ Check the install with `appmetrica-cli-rs --version`.
 ## Token
 
 The CLI needs a Yandex OAuth token with the `appmetrica:read` scope. It looks in two places, first
-hit wins:
+hit wins. A token is 8 or more characters from `A-Z a-z 0-9 . _ ~ + / = -` and not a plain
+number; another value is refused (exit 3 where a token is needed) without being printed.
 
 1. the `APPMETRICA_TOKEN` environment variable;
 2. the token file written by `appmetrica-cli-rs auth set` (in the config directory below).
@@ -315,20 +316,22 @@ fixed: `id`, `name`, `permission`, `time_zone_name`, `create_date`.
 **Secrets and app fields.** Every JSON body, in every mode, passes a secrets filter: the value of
 any key named `api_key128`, `import_token`, `post_api_key`, or containing `token`, `secret`,
 `password`, `apikey` or `api_key` (any case) becomes `"<redacted>"`; inside string values, URL
-query parameters with such names (`?token=…`, also percent-encoded as in `?api%5Fkey=…`) get the
-same treatment. An API error body that is JSON by its type or its look but does not parse is not
+query parameters with such names get the same treatment, in any legal spelling of the name
+(`?token=…`, `?api%5Fkey=…`, `?access+%74oken=…`). An API error body that is JSON by its type or its look but does not parse is not
 shown (`unparseable error body (N bytes) suppressed`). App objects from `apps` and
 `app` additionally keep only a fixed list of fields (`id`, `name`, `owner_login`, `permission`,
 `permission_date`, `time_zone_name`, `time_zone_offset`, `create_date`, `bundle_id`, `category`,
 `label`, `label_id`, `gdpr_agreement_accepted`, `hide_address`, `features`), also with `--raw`.
 `get` applies the secrets filter only.
 
-**The token and stray values.** The token (from `APPMETRICA_TOKEN` and from the token file) is
-replaced by `<redacted>` in everything printed, usage errors included. An `Authorization:` header
-value is masked to the end of its line, inside each cell or JSON string, so the output keeps its
-shape. Usage errors do not repeat a rejected value (`unexpected argument '<hidden>' found`),
-host or path: it may be a secret pasted in the wrong place. Logs export files are written as
-received.
+**The token and stray values.** The configured tokens (the one in `APPMETRICA_TOKEN` and the one
+in the token file, both, whichever is in use) are replaced by `<redacted>` in everything the CLI
+prints on stdout and stderr. An `Authorization:` header value is masked to the end of its line,
+inside each cell, JSON string and JSON key, so the output keeps its shape. Argument-parsing
+errors do not repeat the rejected value (`unexpected argument '<hidden>' found`), and a rejected
+`--host`, `get` path or Logs table name is not quoted. Other diagnostics may show what you
+typed, for example the path given to `-o`; a value that is not a configured token is not
+recognised as a secret there. Logs export files are written as received.
 
 ## Exit codes
 
