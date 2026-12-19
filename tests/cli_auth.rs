@@ -315,19 +315,39 @@ fn auth_set_replaces_symlink_and_tightens_dir() {
     assert!(!dir.join("token.json.tmp").exists());
 }
 
+/// A token is URL-safe text of 8 or more characters, not a plain number. Anything else is
+/// rejected where a token is needed, and its value is never printed.
 #[test]
-fn token_with_inner_whitespace_or_control_chars_is_rejected() {
+fn token_of_another_shape_is_rejected() {
     let home = TempDir::new().unwrap();
     let fake = Fake::start(vec![]);
-    for bad in ["tok en-secret", "tok\u{1}en-secret"] {
+    for bad in [
+        "tok en-secret",
+        "tok\u{1}en-secret",
+        "dummy\"en-secret",
+        "dummy\\en-secret",
+        "tok,en-secret",
+        "tok:en-secret",
+        "sh0rt-x",
+        "1234567890",
+        "-1.5e+300",
+        "null",
+    ] {
         let out = cli(&fake.url(), &home)
             .env("APPMETRICA_TOKEN", bad)
             .args(["get", "/management/v1/applications"])
             .assert()
             .code(3);
         let stderr = text(&out.get_output().stderr);
-        assert!(stderr.contains("invalid characters"), "{stderr}");
-        assert!(!stderr.contains("en-secret"), "{stderr}");
+        assert!(
+            stderr.starts_with("error: token: APPMETRICA_TOKEN is not a valid token\nhint: "),
+            "{stderr}"
+        );
+        assert!(
+            !stderr.contains("en-secret") && !stderr.contains(bad),
+            "{stderr}"
+        );
+        assert!(out.get_output().stdout.is_empty());
 
         let out = cli(&fake.url(), &home)
             .env_remove("APPMETRICA_TOKEN")
@@ -336,10 +356,27 @@ fn token_with_inner_whitespace_or_control_chars_is_rejected() {
             .assert()
             .code(2);
         let stderr = text(&out.get_output().stderr);
-        assert!(stderr.contains("invalid characters"), "{stderr}");
-        assert!(!stderr.contains("en-secret"), "{stderr}");
+        assert!(
+            stderr.starts_with("error: usage: this is not a valid token\nhint: "),
+            "{stderr}"
+        );
+        assert!(
+            !stderr.contains("en-secret") && !stderr.contains(bad),
+            "{stderr}"
+        );
     }
     assert!(!config_dir(&home).join("token.json").exists());
+
+    // Every character of the accepted set, at the shortest length.
+    for good in ["Az09._~+", "/=-x1234", "ci-dummy-token", "12345678e9x"] {
+        cli(&fake.url(), &home)
+            .env_remove("APPMETRICA_TOKEN")
+            .args(["auth", "set"])
+            .write_stdin(format!("{good}\n"))
+            .assert()
+            .success();
+    }
+    std::fs::remove_file(config_dir(&home).join("token.json")).unwrap();
 
     write_token_file(&home, &json!({"access_token": "file tok-secret"}));
     let out = cli(&fake.url(), &home)
@@ -349,7 +386,7 @@ fn token_with_inner_whitespace_or_control_chars_is_rejected() {
         .code(3);
     let stderr = text(&out.get_output().stderr);
     assert!(
-        stderr.contains("hint: run: appmetrica-cli-rs auth set"),
+        stderr.contains("; run: appmetrica-cli-rs auth set\n"),
         "{stderr}"
     );
     assert!(!stderr.contains("tok-secret"), "{stderr}");
