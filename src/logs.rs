@@ -166,7 +166,7 @@ pub fn export(
     let fields = fields(req);
     let from = check(req, &rules)?;
     for warning in warnings(req, &fields) {
-        eprintln!("{}", crate::printable(&client.redact(&warning), &[]));
+        eprintln_safe!("{}", crate::printable(&client.redact(&warning), &[]));
     }
     check_output(&out)?;
     let started = now();
@@ -263,7 +263,7 @@ pub fn export(
             return Err(pending.error(req, &window, polls));
         }
         if progress {
-            eprintln!("{}", pending.progress(pacer.elapsed()));
+            eprintln_safe!("{}", pending.progress(pacer.elapsed()));
         }
         pacer.sleep(BACKOFF[(polls - 1).min(BACKOFF.len() - 1)].min(remaining));
     }

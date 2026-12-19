@@ -1,3 +1,12 @@
+/// `eprintln!` without the panic: a closed stderr (`2>&1 | head`) must not change the result.
+/// Defined before the modules so they can use it too.
+macro_rules! eprintln_safe {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr().lock(), $($arg)*);
+    }};
+}
+
 mod auth;
 mod catalog;
 mod cli;
@@ -70,7 +79,7 @@ fn main() -> ExitCode {
     });
     match result {
         Err(e) => {
-            eprintln!("{}", redact_token(&e.to_string(), token));
+            eprintln_safe!("{}", redact_token(&e.to_string(), token));
             ExitCode::from(e.kind.exit_code() as u8)
         }
         Ok(()) => ExitCode::SUCCESS,
@@ -82,7 +91,7 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
         Command::Auth { command } => match command {
             AuthCommand::Set => {
                 if io::stdin().is_terminal() {
-                    eprintln!(
+                    eprintln_safe!(
                         "paste the token and press Enter (input is visible; prefer: appmetrica-cli-rs auth set < token.txt)"
                     );
                 }
@@ -213,7 +222,7 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
                             logs::Output::File(p) => p.display().to_string(),
                             logs::Output::Stdout => "stdout".to_string(),
                         };
-                        eprintln!(
+                        eprintln_safe!(
                             "{}",
                             client.redact(&format!(
                                 "{target} · {bytes} bytes · window {}",
@@ -378,7 +387,7 @@ fn reporting(
     // The token is resolved (warnings are redacted with it) and nothing is sent yet.
     let token = ctx.token.as_deref().unwrap_or("");
     for warning in unknown_id_warnings(args, page, token) {
-        eprintln!("{warning}");
+        eprintln_safe!("{warning}");
     }
     let mut query = report::query(app, args, page);
     query.extend(extra);
@@ -481,7 +490,7 @@ fn logs_export(ctx: &mut Ctx, global: &Global, args: LogsArgs) -> Result<(), App
     if result.closed_early {
         return Ok(());
     }
-    eprintln!("{}", client.redact(&result.summary()));
+    eprintln_safe!("{}", client.redact(&result.summary()));
     if let (Some(n), Some(path)) = (args.head, &result.path) {
         let table = logs::head(path, n)?;
         output::render(&table, Mode::Tsv, &mut ctx.out).map_err(write_error)?;
@@ -610,7 +619,7 @@ fn auth_status(global: &Global, ctx: &mut Ctx) -> Result<(), AppError> {
     if let Some(warning) = status.warning
         && !global.quiet
     {
-        eprintln!("{warning}");
+        eprintln_safe!("{warning}");
     }
     Client::new(&settings, token).get_json("/management/v1/applications", &[])?;
     print(ctx, "access: ok\n")
