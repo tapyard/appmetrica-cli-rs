@@ -178,6 +178,8 @@ Totals: 31 GET endpoints (29 with a typed command, 2 through `get`), 21 write en
 is a composition of `report` and the Logs `crashes` export, not an endpoint of its own. The
 Reporting `.csv` forms (`/stat/v1/data.csv` and siblings) are not reachable, as `get` reads JSON
 only; the JSON forms above return the same data.
+The obsolete `POST /push/v1/send`, named on the send-batch page, is a write too and is not
+covered.
 
 ## Output
 

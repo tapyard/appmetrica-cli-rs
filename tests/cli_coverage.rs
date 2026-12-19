@@ -28,10 +28,72 @@ fn coverage_rows(readme: &str) -> Vec<[String; 4]> {
         .collect()
 }
 
+fn run(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_appmetrica-cli-rs"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+/// The table names after `Tables:` in `logs --help` (the list may wrap until `Fields:`).
+fn logs_tables() -> Vec<String> {
+    let help = String::from_utf8(run(&["logs", "--help"]).stdout).unwrap();
+    let list = help
+        .split("Tables:")
+        .nth(1)
+        .expect("`logs --help` has no `Tables:` list");
+    let list = list.split("Fields:").next().unwrap();
+    list.split([',', ' ', '\n'])
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+/// Ok when the command words of a row name a real command: `<words> --help` exits 0 (`get --help`
+/// for `get` rows), and a `logs <table>` row names a table the CLI lists.
+fn check_command(words: &[&str], tables: &[String]) -> Result<(), String> {
+    let args: Vec<&str> = if words[0] == "get" {
+        vec!["get"]
+    } else {
+        words.to_vec()
+    };
+    if let ["logs", table] = words
+        && !["status", "queue"].contains(table)
+        && !tables.iter().any(|t| t == table)
+    {
+        return Err(format!(
+            "`logs {table}`: not in the `logs --help` Tables list"
+        ));
+    }
+    let out = run(&[&args[..], &["--help"]].concat());
+    if out.status.code() != Some(0) {
+        return Err(format!(
+            "`{} --help` failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn row_checker_rejects_unknown_logs_table() {
+    let tables = logs_tables();
+    assert!(tables.len() >= 13, "{tables:?}");
+    assert!(check_command(&["logs", "clicks"], &tables).is_ok());
+    assert!(check_command(&["logs", "queue"], &tables).is_ok());
+    assert!(check_command(&["logs", "nosuchtable"], &tables).is_err());
+    assert!(check_command(&["nosuchcommand"], &tables).is_err());
+}
+
 #[test]
 fn coverage_table_commands_exist() {
-    let readme =
-        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")).unwrap();
+    // A Windows checkout may turn the README into CRLF.
+    let readme = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let tables = logs_tables();
     let rows = coverage_rows(&readme);
     assert!(!rows.is_empty(), "the coverage table is empty");
     let (mut gets, mut typed, mut raw, mut writes) = (0, 0, 0, 0);
@@ -48,25 +110,14 @@ fn coverage_table_commands_exist() {
             .and_then(|c| c.strip_suffix('`'))
             .unwrap_or_else(|| panic!("{api} {path}: command cell is not `code`: {command}"));
         let words: Vec<&str> = command.split_whitespace().collect();
-        let args: Vec<&str> = if words[0] == "get" {
+        if words[0] == "get" {
             raw += 1;
-            vec!["get"]
         } else {
             typed += 1;
-            words
-        };
-        let out = Command::new(env!("CARGO_BIN_EXE_appmetrica-cli-rs"))
-            .args(&args)
-            .arg("--help")
-            .output()
-            .unwrap();
-        assert_eq!(
-            out.status.code(),
-            Some(0),
-            "`{} --help` failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&out.stderr)
-        );
+        }
+        if let Err(e) = check_command(&words, &tables) {
+            panic!("{api} {path}: {e}");
+        }
     }
     let flat = readme.split_whitespace().collect::<Vec<_>>().join(" ");
     let totals = format!(

@@ -114,19 +114,28 @@ pub fn access_error(e: AppError, hint: &str) -> AppError {
     if e.kind != ErrorKind::Token {
         return e;
     }
-    let message = match e.message.split_once(": ") {
-        Some((status, text)) if looks_like_markup(text) => format!("{status} (no JSON body)"),
-        _ => e.message,
-    };
-    AppError::token(message).with_hint(hint)
+    AppError::token(strip_markup(e.message)).with_hint(hint)
 }
 
-/// A `stream status`/`stream settings` error: 401/403 as `access_error`, 404 with the same hint.
+/// A `stream status`/`stream settings` error: 401/403 as `access_error`, 404 with the same hint;
+/// a markup body is never shown, whatever the status.
 pub fn read_error(e: AppError) -> AppError {
+    let e = AppError {
+        message: strip_markup(e.message),
+        ..e
+    };
     if e.kind == ErrorKind::Api && e.message.starts_with("HTTP 404") {
         return e.with_hint(ACCESS_HINT);
     }
     access_error(e, ACCESS_HINT)
+}
+
+/// `HTTP nnn: <html>…` → `HTTP nnn (no JSON body)`; other messages unchanged.
+pub fn strip_markup(message: String) -> String {
+    match message.split_once(": ") {
+        Some((status, text)) if looks_like_markup(text) => format!("{status} (no JSON body)"),
+        _ => message,
+    }
 }
 
 fn looks_like_markup(text: &str) -> bool {
@@ -181,7 +190,10 @@ pub fn download(
             .with_hint("a server error; 503 may pass on a repeat, 500 will not")),
         _ => {
             let message = client.error_message(&mut response);
-            let error = AppError::api(format!("HTTP {status}: {}", excerpt(&message)));
+            let error = AppError::api(strip_markup(format!(
+                "HTTP {status}: {}",
+                excerpt(&message)
+            )));
             Err(if status == 400 {
                 error.with_hint("400 can also mean the monthly Data Stream event limit is used up (it resets on the 1st); check --type and --window")
             } else {
@@ -318,6 +330,13 @@ mod tests {
         assert_eq!(json.message, "HTTP 401: unauthorized");
         let other = access_error(AppError::api("HTTP 404: x"), "h");
         assert_eq!(other.hint, None);
+        let page = read_error(AppError::api(
+            "HTTP 404: <html><body>Not Found</body></html>",
+        ));
+        assert_eq!(page.message, "HTTP 404 (no JSON body)");
+        assert_eq!(page.hint.as_deref(), Some(ACCESS_HINT));
+        let bad = read_error(AppError::api("HTTP 400: <!DOCTYPE html><html></html>"));
+        assert_eq!(bad.message, "HTTP 400 (no JSON body)");
     }
 
     #[test]

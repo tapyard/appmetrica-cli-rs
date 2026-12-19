@@ -34,6 +34,10 @@ pub fn status_path(transfer_id: u64) -> String {
 
 /// A push read error with the hint for its status: 401/403 → rights, 404 → `not_found`.
 pub fn read_error(e: AppError, not_found: &str) -> AppError {
+    let e = AppError {
+        message: crate::stream::strip_markup(e.message),
+        ..e
+    };
     if e.kind == ErrorKind::Api && e.message.starts_with("HTTP 404") {
         return e.with_hint(not_found.to_string());
     }

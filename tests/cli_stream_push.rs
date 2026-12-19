@@ -358,3 +358,25 @@ fn push_host_rejects_plain_http_non_loopback() {
     assert!(stderr.contains("APPMETRICA_PUSH_HOST"));
     assert!(fake.requests().is_empty());
 }
+
+#[test]
+fn no_stream_404_hint() {
+    for (cmd, page) in [("status", false), ("settings", true)] {
+        let reply = if page {
+            Reply {
+                headers: vec![("Content-Type".into(), "text/html".into())],
+                ..Reply::text(404, "<html><body>HTTP ERROR 404</body></html>")
+            }
+        } else {
+            Reply::json(404, &json!({"message":"Not found"}))
+        };
+        let fake = Fake::start(vec![reply]);
+        let home = TempDir::new().unwrap();
+        let out = run(&fake, &home, &[], &["stream", cmd, "--app", APP]);
+        assert_eq!(out.status.code(), Some(4), "{cmd}");
+        let stderr = text(&out.stderr);
+        assert!(stderr.contains("hint: Data Stream must be on"), "{stderr}");
+        assert!(stderr.contains("organization settings → Data Stream"));
+        assert!(!stderr.contains("<html"), "{stderr}");
+    }
+}
