@@ -52,8 +52,9 @@ Check the install with `appmetrica-cli-rs --version`.
 ## Token
 
 The CLI needs a Yandex OAuth token with the `appmetrica:read` scope. It looks in two places, first
-hit wins. A token is 8 or more characters from `A-Z a-z 0-9 . _ ~ + / = -` and not a plain
-number; another value is refused (exit 3 where a token is needed) without being printed.
+hit wins. A token is 8 or more characters from `A-Z a-z 0-9 . _ ~ -` and not a number (nor a
+piece of one, such as `01234567`); another value is refused (exit 3 where a token is needed)
+without being printed.
 
 1. the `APPMETRICA_TOKEN` environment variable;
 2. the token file written by `appmetrica-cli-rs auth set` (in the config directory below).
@@ -326,12 +327,16 @@ shown (`unparseable error body (N bytes) suppressed`). App objects from `apps` a
 
 **The token and stray values.** The configured tokens (the one in `APPMETRICA_TOKEN` and the one
 in the token file, both, whichever is in use) are replaced by `<redacted>` in everything the CLI
-prints on stdout and stderr. An `Authorization:` header value is masked to the end of its line,
+prints on stdout and stderr. The masking is literal: it finds a configured token in its exact
+form. Token characters are never escaped in JSON or percent-encoded in URLs, so a token echoed
+inside a URL is covered; an API that echoed a token in some other transformed form (base64, for
+example) is out of scope. An `Authorization:` header value is masked to the end of its line,
 inside each cell, JSON string and JSON key, so the output keeps its shape. Argument-parsing
 errors do not repeat the rejected value (`unexpected argument '<hidden>' found`), and a rejected
 `--host`, `get` path or Logs table name is not quoted. Other diagnostics may show what you
 typed, for example the path given to `-o`; a value that is not a configured token is not
-recognised as a secret there. Logs export files are written as received.
+recognised as a secret there. Logs and Data Stream export bodies are written as received, to a
+file or to stdout (`-o -`).
 
 ## Exit codes
 
