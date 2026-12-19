@@ -15,11 +15,13 @@ mkdir "$tmp/bin"
 cat > "$tmp/bin/cargo" <<'EOF'
 #!/usr/bin/env bash
 echo "cargo $*" >> "$STUB_LOG"
+[ -z "${CARGO_REGISTRY_TOKEN-}" ] || [ "$*" = "publish --locked --no-verify" ] || echo "TOKEN-SEEN-BY: cargo $*" >> "$STUB_LOG"
 case "$*" in
   "+"*) [ -z "${STUB_NO_MSRV:-}" ] || exit 1 ;;
   "package --list"*) printf '%s\n' Cargo.toml Cargo.toml.orig Cargo.lock src/main.rs ;;
   # A hook into the middle of the checks: fail them, or move HEAD or origin meanwhile.
   "test --locked") [ -z "${STUB_DURING_TEST:-}" ] || bash -c "$STUB_DURING_TEST" || exit 1 ;;
+  "publish --dry-run --locked") [ -z "${STUB_DURING_DRY_RUN:-}" ] || bash -c "$STUB_DURING_DRY_RUN" || exit 1 ;;
   "publish --locked --no-verify") printf '%s' "${CARGO_REGISTRY_TOKEN-}" > "$STUB_TOKEN_SEEN" ;;
 esac
 EOF
@@ -158,11 +160,30 @@ expect 1 "already exists locally"
 
 expect 1 "no CARGO_REGISTRY_TOKEN in .env" --publish
 echo "CARGO_REGISTRY_TOKEN=$secret" > .env
-expect 0 "published appmetrica-cli-rs $version" --publish
+
+no_upload() { ! grep -qF "publish --locked --no-verify" "$STUB_LOG" || fail "$1: uploaded"; }
+STUB_DURING_DRY_RUN="git commit -q --allow-empty -m drift" expect 1 "HEAD moved during the dry run" --publish
+no_upload "HEAD moved during the publish dry run"
+git reset -q --hard "$tag"
+STUB_DURING_DRY_RUN="touch drift.txt" expect 1 "not clean" --publish
+no_upload "tree changed during the publish dry run"
+rm drift.txt
+# shellcheck disable=SC2016 # expanded by the stub's bash -c
+STUB_TAG="$tag" STUB_DURING_DRY_RUN='git tag -f -a "$STUB_TAG" -m moved HEAD~1 >/dev/null' expect 1 "moved during the dry run" --publish
+no_upload "tag moved during the publish dry run"
+git tag -f -a "$tag" -m "appmetrica-cli-rs $version" >/dev/null
+
+CARGO_REGISTRY_TOKEN=inherited-token expect 0 "published appmetrica-cli-rs $version" --publish
 grep -qF "cargo publish --dry-run --locked" "$STUB_LOG" || fail "--publish skipped the dry run"
-[ "$(cat "$STUB_TOKEN_SEEN" 2>/dev/null)" = "$secret" ] || fail "cargo publish did not get the token in its environment"
+[ "$(cat "$STUB_TOKEN_SEEN" 2>/dev/null)" = "$secret" ] || fail "cargo publish did not get the token from .env in its environment"
+grep -qF "TOKEN-SEEN-BY" "$STUB_LOG" && fail "a command other than the upload saw a registry token: $(grep TOKEN-SEEN-BY "$STUB_LOG")"
 grep -qF -- "$secret" "$STUB_LOG" && fail "the token is in cargo's argv"
 grep -qF -- "$secret" "$tmp/out" && fail "the token is in the output"
+
+: > "$STUB_LOG"
+bash -x "$release" --publish > "$tmp/out" 2>&1 || fail "release.sh --publish under bash -x failed"
+grep -qF "published appmetrica-cli-rs $version" "$tmp/out" || fail "bash -x --publish did not publish"
+grep -qF -- "$secret" "$tmp/out" && fail "the token is in the bash -x trace"
 
 if [ "$failures" = 0 ]; then
   echo "test-release: all passed"

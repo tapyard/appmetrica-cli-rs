@@ -14,6 +14,8 @@
 # Recovery: a release that fails after the tag push becomes the next patch version;
 # tags are never deleted.
 set -euo pipefail
+# The registry token exists only in the environment of the one upload command.
+unset CARGO_REGISTRY_TOKEN CARGO_REGISTRIES_CRATES_IO_TOKEN
 
 mode=release
 case "${1:-}" in
@@ -64,6 +66,13 @@ if [ "$mode" = publish ]; then
   grep -qs '^CARGO_REGISTRY_TOKEN=.' .env ||
     die "no CARGO_REGISTRY_TOKEN in .env (hint: add a line CARGO_REGISTRY_TOKEN=<crates.io token> to the gitignored .env)"
   run cargo publish --dry-run --locked
+  # The upload must package exactly the commit the dry run built and the tag names.
+  clean
+  [ "$(git rev-parse HEAD)" = "$head" ] || die "HEAD moved during the dry run"
+  [ "$(git rev-parse "$tag^{commit}")" = "$head" ] || die "$tag moved during the dry run"
+  [ "$(remote_tag_commit)" = "$head" ] || die "$tag on origin moved during the dry run"
+  # Tracing would print the token; it stays off to the end of the script.
+  { set +x; } 2>/dev/null
   # The dry run just built this commit; --no-verify keeps the token away from every build script.
   note "\$ cargo publish --locked --no-verify (CARGO_REGISTRY_TOKEN from .env)"
   CARGO_REGISTRY_TOKEN="$(sed -n 's/^CARGO_REGISTRY_TOKEN=//p' .env | head -1)" cargo publish --locked --no-verify
