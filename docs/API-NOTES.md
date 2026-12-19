@@ -230,3 +230,18 @@ stdout, stderr and export file.
   empty-table note ("Data Stream may be off") is the path users see.
 - `push groups` (push host) → 200 `{"groups":[]}`: Push reads work with `appmetrica:read`.
   `push status` was not probed (no transfer id exists without sending a push).
+
+## Probe 6 — `auth login` (2026-12-19)
+
+No AppMetrica request; Yandex OAuth only, without signing in.
+
+- An anonymous `GET https://oauth.yandex.ru/authorize?response_type=…&client_id=…` redirects to
+  the Yandex Passport sign-in page for any client id. Whether a client id grants
+  `appmetrica:read` without a secret can therefore be checked only by signing in and consenting
+  on a real account, which was not done.
+- So 0.1.0 embeds no OAuth client and has no interactive login. `auth login` sends no request
+  and prints the manual steps: create your own OAuth app at `https://oauth.yandex.ru/client/new`
+  with the `appmetrica:read` permission and the redirect URI
+  `https://oauth.yandex.ru/verification_code`, open
+  `https://oauth.yandex.ru/authorize?response_type=token&client_id=<your client id>`, copy the
+  token, then `auth set` (stdin) or `APPMETRICA_TOKEN`.

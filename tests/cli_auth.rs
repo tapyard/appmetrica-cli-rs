@@ -228,13 +228,28 @@ fn auth_logout_removes_file_and_tolerates_absence() {
 #[test]
 fn auth_login_prints_manual_steps() {
     let home = TempDir::new().unwrap();
-    cli("http://127.0.0.1:1", &home)
+    let fake = Fake::start(vec![]);
+    let out = cli(&fake.url(), &home)
         .args(["auth", "login"])
-        .assert()
-        .success()
-        .stdout(predicates::str::contains("appmetrica:read"))
-        .stdout(predicates::str::contains("https://oauth.yandex.ru/"))
-        .stdout(predicates::str::contains("appmetrica-cli-rs auth set"));
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert_eq!(text(&out.stderr), "");
+    let stdout = text(&out.stdout);
+    for part in [
+        "https://oauth.yandex.ru/client/new",
+        "appmetrica:read",
+        "https://oauth.yandex.ru/verification_code",
+        "https://oauth.yandex.ru/authorize?response_type=token&client_id=<your client id>",
+        "appmetrica-cli-rs auth set",
+        "APPMETRICA_TOKEN",
+        "Never put the token on a command line.",
+    ] {
+        assert!(stdout.contains(part), "{part}\n{stdout}");
+    }
+    assert!(!stdout.contains(TOKEN));
+    // Offline: the steps are printed without any request.
+    assert!(fake.requests().is_empty());
 }
 
 #[cfg(unix)]
