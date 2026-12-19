@@ -21,3 +21,8 @@ disallowed-methods = [
     { path = "ureq::RequestExt::with_agent", reason = "runs an http::Request of any method: use GET through client.rs" },
     { path = "ureq::RequestExt::with_default_agent", reason = "runs an http::Request of any method: use GET through client.rs" },
 ]
+# A closed stderr (`2>&1 | head`) makes these panic: use eprintln_safe! (src/main.rs).
+disallowed-macros = [
+    { path = "std::eprintln", reason = "panics on a closed stderr: use eprintln_safe!" },
+    { path = "std::eprint", reason = "panics on a closed stderr: use eprintln_safe!" },
+]

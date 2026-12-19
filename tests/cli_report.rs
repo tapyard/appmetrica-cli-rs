@@ -649,7 +649,7 @@ fn strings(v: &Value) -> Vec<&str> {
 #[test]
 fn generated_report_matches_local_sample_shape() {
     let Some(dir) = std::env::var_os("APPMETRICA_SAMPLES_DIR") else {
-        eprintln!("skipped: APPMETRICA_SAMPLES_DIR is not set");
+        println!("skipped: APPMETRICA_SAMPLES_DIR is not set");
         return;
     };
     let dir = std::path::Path::new(&dir).join("reporting");

@@ -69,17 +69,17 @@ fn preset(table: &str) -> Vec<&'static str> {
 #[test]
 fn generated_logs_match_local_sample_columns() {
     let Some(dir) = std::env::var_os("APPMETRICA_SAMPLES_DIR").map(PathBuf::from) else {
-        eprintln!("skipped: APPMETRICA_SAMPLES_DIR is not set");
+        println!("skipped: APPMETRICA_SAMPLES_DIR is not set");
         return;
     };
     if !dir.join("logs").is_dir() {
-        eprintln!("skipped: no {}", dir.join("logs").display());
+        println!("skipped: no {}", dir.join("logs").display());
         return;
     }
     for table in TABLES {
         let path = dir.join("logs").join(format!("{table}.csv"));
         let Ok(real) = std::fs::read(&path) else {
-            eprintln!("skipped: no {}", path.display());
+            println!("skipped: no {}", path.display());
             continue;
         };
         let (header, real_kinds) = shape(&real);
