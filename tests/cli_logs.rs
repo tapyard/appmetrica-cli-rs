@@ -1007,7 +1007,7 @@ fn usage_errors_send_nothing() {
         ),
         (
             [&["events", "--from", "soon", "-o", file][..]].concat(),
-            "--from `soon`: expected",
+            "--from: expected",
         ),
         (
             [&["events", "--wait", "5d", "-o", file][..], &DAY].concat(),

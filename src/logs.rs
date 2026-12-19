@@ -666,8 +666,7 @@ pub fn resolve_days(
 ) -> Result<(String, String), AppError> {
     let parse = |s: &str, flag: &str| match parse_when(s, flag) {
         Ok(When::At(_, true) | When::Now) | Err(_) => Err(AppError::usage(format!(
-            "{flag} `{}`: expected YYYY-MM-DD, today, yesterday or NdaysAgo",
-            s.trim()
+            "{flag}: expected YYYY-MM-DD, today, yesterday or NdaysAgo"
         ))),
         other => other,
     };
@@ -685,15 +684,28 @@ pub fn resolve_days(
         When::Yesterday => Ok(today - Days::new(1)),
         When::DaysAgo(n) => today
             .checked_sub_days(Days::new(n))
-            .ok_or_else(|| AppError::usage(format!("{n}daysAgo is out of range"))),
+            .ok_or_else(out_of_range),
     };
     let (since, until) = (day(start)?, day(end)?);
+    if !in_years(since) || !in_years(until) {
+        return Err(out_of_range());
+    }
     if since > until {
         return Err(AppError::usage(format!(
             "empty period: --from {since} is after --to {until} (app time zone)"
         )));
     }
     Ok((since.to_string(), until.to_string()))
+}
+
+/// Dates the CLI accepts: four-digit years (a relative date may resolve outside them).
+fn in_years(d: NaiveDate) -> bool {
+    (1..=9999).contains(&d.year())
+}
+
+/// A date that resolves outside the years 0001–9999. Rejected values are not repeated.
+fn out_of_range() -> AppError {
+    AppError::usage("--from/--to resolves outside the years 0001-9999")
 }
 
 /// `now` read in a zone `offset` seconds east of UTC.
@@ -757,7 +769,7 @@ fn parse_when(s: &str, flag: &str) -> Result<When, AppError> {
     when.ok_or_else(|| {
         let now = if flag == "--to" { ", now" } else { "" };
         AppError::usage(format!(
-            "{flag} `{s}`: expected YYYY-MM-DD, \"YYYY-MM-DD HH:MM:SS\", today, yesterday, NdaysAgo{now}"
+            "{flag}: expected YYYY-MM-DD, \"YYYY-MM-DD HH:MM:SS\", today, yesterday, NdaysAgo{now}"
         ))
         .with_hint("appmetrica-cli-rs guide logs")
     })
@@ -779,7 +791,7 @@ pub fn resolve_window(
     let day = |n: u64| {
         today
             .checked_sub_days(Days::new(n))
-            .ok_or_else(|| AppError::usage(format!("{n}daysAgo is out of range")))
+            .ok_or_else(out_of_range)
     };
     let end_of = |d: NaiveDate| {
         d.and_hms_opt(23, 59, 59)
@@ -806,17 +818,21 @@ pub fn resolve_window(
         When::Yesterday => end_of(day(1)?),
         When::DaysAgo(n) => end_of(day(n)?),
     };
+    if !in_years(since.date()) || !in_years(until.date()) {
+        return Err(out_of_range());
+    }
+    let (at_since, at_until) = (since, until);
     let (since, until) = (
         since.format(TIME_FORMAT).to_string(),
         until.format(TIME_FORMAT).to_string(),
     );
-    if since > until {
+    if at_since > at_until {
         return Err(AppError::usage(format!(
             "empty window: --from resolves to {since}, after --to {until} (app time zone)"
         )));
     }
     // A rounded end equal to the start is one instant.
-    if since == until && matches!(end, When::Today | When::Now | When::DaysAgo(0)) {
+    if at_since == at_until && matches!(end, When::Today | When::Now | When::DaysAgo(0)) {
         if matches!(start, When::Today | When::DaysAgo(0)) {
             return Err(AppError::usage(format!(
                 "empty window: the day started less than 10 minutes ago ({since}, app time zone)"
@@ -1252,11 +1268,10 @@ mod tests {
         let now = utc("2026-12-19T00:05:00Z");
         let err = |from: &str, to: &str| resolve_window(from, to, 0, now).unwrap_err();
         assert_eq!(err("now", "now").kind, ErrorKind::Usage);
-        assert!(
-            err("2026-13-01", "now")
-                .message
-                .contains("--from `2026-13-01`")
-        );
+        // The flag is named; the rejected value is not repeated.
+        let bad = err("2026-13-01", "now").message;
+        assert!(bad.starts_with("--from: expected"), "{bad}");
+        assert!(!bad.contains("2026-13-01"), "{bad}");
         assert!(err("today", "soon").message.contains("NdaysAgo, now"));
         // A start inside the current 10 minutes is after the rounded end.
         assert!(
@@ -1265,6 +1280,16 @@ mod tests {
                 .starts_with("empty window")
         );
         assert_eq!(err("99999999999daysAgo", "now").kind, ErrorKind::Usage);
+        // Relative dates that resolve before year 1, in either order.
+        for (from, to) in [
+            ("800000daysAgo", "900000daysAgo"),
+            ("900000daysAgo", "800000daysAgo"),
+        ] {
+            assert!(
+                err(from, to).message.contains("years 0001-9999"),
+                "{from} {to}"
+            );
+        }
     }
 
     #[test]

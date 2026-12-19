@@ -564,6 +564,37 @@ fn huge_wait_is_a_usage_error() {
 }
 
 #[test]
+fn relative_dates_outside_four_digit_years_are_usage_errors() {
+    let (home, tmp) = setup();
+    for (from, to) in [
+        ("800000daysAgo", "900000daysAgo"),
+        ("900000daysAgo", "800000daysAgo"),
+    ] {
+        let fake = Fake::start(vec![Reply::json(200, &r#gen::app(1))]);
+        let out = cli(&fake.url(), &home)
+            .env("TMPDIR", tmp.path())
+            .args(["crashes", "--app", APP, "--from", from, "--to", to])
+            .output()
+            .unwrap();
+        let err = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{err}");
+        assert!(err.contains("years 0001-9999"), "{err}");
+        // Only the app's time zone was read; no report and no export.
+        assert_eq!(fake.requests().len(), 1);
+    }
+    let fake = Fake::start(vec![]);
+    let out = cli(&fake.url(), &home)
+        .env("TMPDIR", tmp.path())
+        .args(["crashes", "--app", APP, "--from", "y0_not-a-date"])
+        .output()
+        .unwrap();
+    let err = text(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{err}");
+    assert!(err.contains("--from: expected"), "{err}");
+    assert!(!err.contains("y0_not-a-date"), "{err}");
+}
+
+#[test]
 fn bad_dates_limit_and_missing_columns() {
     let (home, tmp) = setup();
     let fake = Fake::start(vec![
