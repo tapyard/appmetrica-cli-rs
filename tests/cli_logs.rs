@@ -537,6 +537,151 @@ fn valid_exports_stay_verbatim() {
     }
 }
 
+/// `logs events --fields <fields> <DAY> -o <out>` with `TMPDIR` in `tmp` (where stdout is staged).
+fn logs_to(
+    fake: &Fake,
+    home: &TempDir,
+    tmp: &TempDir,
+    fields: &str,
+    extra: &[&str],
+    out: &str,
+) -> Output {
+    cli(&fake.url(), home)
+        .env("APPMETRICA_TEST_FAST_POLL", "1")
+        .env("TMPDIR", tmp.path())
+        .env("TMP", tmp.path())
+        .env("TEMP", tmp.path())
+        .args(["logs", "--app", APP, "events", "--fields", fields])
+        .args(DAY)
+        .args(extra)
+        .args(["-o", out])
+        .output()
+        .unwrap()
+}
+
+fn assert_empty_dir(dir: &TempDir) {
+    let left: Vec<_> = fs::read_dir(dir.path()).unwrap().collect();
+    assert!(left.is_empty(), "left behind: {left:?}");
+}
+
+#[test]
+fn duplicated_header_column_is_not_a_requested_field() {
+    let wrong = b"event_name,event_name\nPurchase_,Purchase_\n".to_vec();
+    let (home, tmp, dir) = (
+        TempDir::new().unwrap(),
+        TempDir::new().unwrap(),
+        TempDir::new().unwrap(),
+    );
+    let fake = Fake::start(vec![body(200, wrong.clone())]);
+    let out = logs_to(&fake, &home, &tmp, "event_name,event_timestamp", &[], "-");
+    assert_eq!(code(&out), Some(7), "{}", text(&out.stderr));
+    assert!(text(&out.stderr).contains("the CSV header does not match the requested fields"));
+    assert!(out.stdout.is_empty());
+    assert_empty_dir(&tmp);
+
+    let target = dir.path().join("e.csv");
+    fs::write(&target, b"previous-valid-export\n").unwrap();
+    let fake = Fake::start(vec![body(200, wrong)]);
+    let out = logs_to(
+        &fake,
+        &home,
+        &tmp,
+        "event_name,event_timestamp",
+        &[],
+        path_arg(&target),
+    );
+    assert_eq!(code(&out), Some(7), "{}", text(&out.stderr));
+    assert_eq!(fs::read(&target).unwrap(), b"previous-valid-export\n");
+    assert_no_part(dir.path());
+}
+
+#[test]
+fn duplicated_requested_field_needs_both_columns() {
+    let (home, tmp) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let both = b"event_name,event_name\nPurchase_,Purchase_\n".to_vec();
+    let fake = Fake::start(vec![
+        body(200, both.clone()),
+        body(200, b"event_name\nPurchase_\n".to_vec()),
+    ]);
+    let out = logs_to(&fake, &home, &tmp, "event_name,event_name", &["-q"], "-");
+    assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
+    assert_eq!(out.stdout, both);
+    let out = logs_to(&fake, &home, &tmp, "event_name,event_name", &["-q"], "-");
+    assert_eq!(code(&out), Some(7), "{}", text(&out.stderr));
+    assert!(out.stdout.is_empty());
+    assert_empty_dir(&tmp);
+}
+
+#[test]
+fn rejected_export_never_reaches_stdout() {
+    const FILE_TOKEN: &str = "file-token-value-for-stdout";
+    let (home, tmp) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let dir = home.path().join("appmetrica-cli-rs");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("token.json"),
+        json!({ "access_token": FILE_TOKEN }).to_string(),
+    )
+    .unwrap();
+    let cases: Vec<(&str, Reply)> = vec![
+        // A CSV header that names neither requested field, but both tokens.
+        (
+            "csv",
+            body(200, format!("{TOKEN},{FILE_TOKEN}\nx,y\n").into_bytes()),
+        ),
+        // JSON cut short, and JSON without rows.
+        (
+            "json",
+            Reply {
+                body: format!("{{\"data\":[{{\"t\":\"{TOKEN} {FILE_TOKEN}\"}}").into_bytes(),
+                ..Reply::json(200, &json!({}))
+            },
+        ),
+        (
+            "json",
+            Reply::json(200, &json!({ "message": format!("{TOKEN} {FILE_TOKEN}") })),
+        ),
+    ];
+    for (format, reply) in cases {
+        let fake = Fake::start(vec![reply]);
+        let out = logs_to(
+            &fake,
+            &home,
+            &tmp,
+            "event_name,event_timestamp",
+            &["--format", format],
+            "-",
+        );
+        assert_eq!(code(&out), Some(7), "{format}: {}", text(&out.stderr));
+        assert!(out.stdout.is_empty(), "{format}: {}", text(&out.stdout));
+        let err = text(&out.stderr);
+        assert!(!err.contains(TOKEN) && !err.contains(FILE_TOKEN), "{err}");
+        assert_empty_dir(&tmp);
+    }
+}
+
+#[test]
+fn valid_export_to_stdout_stays_verbatim() {
+    let (home, tmp) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let data =
+        b"\xEF\xBB\xBFevent_timestamp,event_name\n1764547200,\"Video_Load, \"\"x\"\"\"\n".to_vec();
+    let json_body = br#"{"data":[{"event_name":"Purchase_"}]}"#.to_vec();
+    let fake = Fake::start(vec![
+        body(200, data.clone()),
+        Reply {
+            body: json_body.clone(),
+            ..Reply::json(200, &json!({}))
+        },
+    ]);
+    let out = logs_to(&fake, &home, &tmp, "event_name,event_timestamp", &[], "-");
+    assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
+    assert_eq!(out.stdout, data);
+    let out = logs_to(&fake, &home, &tmp, "event_name", &["--format", "json"], "-");
+    assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
+    assert_eq!(out.stdout, json_body);
+    assert_empty_dir(&tmp);
+}
+
 #[test]
 fn cut_hint_drops_fresh_and_pins_relative_window() {
     let home = TempDir::new().unwrap();

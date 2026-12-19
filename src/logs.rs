@@ -5,7 +5,7 @@
 
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -915,27 +915,35 @@ pub fn parse_wait(s: &str) -> Result<Duration, String> {
 /// `<FILE>.<pid>-<nanos>-<seq>.part` (created new, never someone else's file) and renamed over `<FILE>` only
 /// when complete; on an error before the rename the `.part` is removed and an existing `<FILE>`
 /// stays untouched; when only the rename fails, the complete `.part` is kept and named. Every
-/// error here exits 7: a cut body without a hint, a local write failure with one. On stdout a
-/// closed pipe ends the stream quietly (`closed_early`).
+/// error here exits 7: a cut body without a hint, a local write failure with one. Stdout gets
+/// the body only after it passed every check, staged in a private temp `.part` meanwhile; a
+/// closed pipe then ends the copy quietly (`closed_early`).
 pub fn write_stream(body: &mut dyn Read, out: &Output, count: Count) -> Result<Written, AppError> {
     match out {
         Output::Stdout => {
+            // Staged in a private temp file: a body the checks reject may carry anything (a
+            // token too), so nothing reaches stdout until the whole body has passed them.
+            let part = part_path(&std::env::temp_dir().join("appmetrica-cli-rs-stdout"));
+            let file = private_file(&part).map_err(|e| write_error(&part, &e))?;
+            let _guard = PartGuard(Some(part.clone()));
+            let mut sink = BufWriter::new(file);
+            let written = tee_count(body, &mut sink, count).map_err(|f| f.error(&part))?;
+            let mut file = sink
+                .into_inner()
+                .map_err(|e| write_error(&part, e.error()))?;
+            file.seek(SeekFrom::Start(0))
+                .map_err(|e| write_error(&part, &e))?;
             let stdout = io::stdout();
-            let mut sink = BufWriter::new(stdout.lock());
-            let result = tee_count(body, &mut sink, count)
-                .and_then(|w| sink.flush().map(|()| w).map_err(Fail::Write));
-            match result {
-                Ok(written) => Ok(written),
-                Err(Fail::Write(e)) if e.kind() == io::ErrorKind::BrokenPipe => {
-                    // Nothing more can be written; drop what is still buffered.
-                    let _ = sink.into_parts();
-                    Ok(Written {
-                        bytes: 0,
-                        rows: 0,
-                        closed_early: true,
-                    })
-                }
-                Err(fail) => Err(fail.error(Path::new("stdout"))),
+            let mut out = stdout.lock();
+            match io::copy(&mut file, &mut out).and_then(|_| out.flush()) {
+                Ok(()) => Ok(written),
+                // The reader closed the pipe: a normal end, counts cover nothing certain.
+                Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(Written {
+                    bytes: 0,
+                    rows: 0,
+                    closed_early: true,
+                }),
+                Err(e) => Err(write_error(Path::new("stdout"), &e)),
             }
         }
         Output::File(path) => {
@@ -958,6 +966,15 @@ pub fn write_stream(body: &mut dyn Read, out: &Output, count: Count) -> Result<W
             Ok(written)
         }
     }
+}
+
+/// A new file only this user can read (the staged export holds the app's rows).
+fn private_file(path: &Path) -> io::Result<File> {
+    let mut options = File::options();
+    options.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
 }
 
 /// A name no earlier or concurrent run uses (the pid alone repeats, e.g. PID 1 in a container).
@@ -1111,15 +1128,26 @@ fn tee_count(body: &mut dyn Read, out: &mut dyn Write, count: Count) -> Result<W
 
 /// A CSV header names exactly `fields`, in any order (a UTF-8 BOM may precede it).
 fn header_matches(header: &csv::ByteRecord, fields: &[&str]) -> bool {
-    header.len() == fields.len()
-        && header.iter().enumerate().all(|(i, cell)| {
-            let cell = if i == 0 {
-                cell.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(cell)
-            } else {
-                cell
-            };
-            fields.iter().any(|f| f.as_bytes() == cell)
-        })
+    if header.len() != fields.len() {
+        return false;
+    }
+    // As multisets: each header cell takes one requested field, so a repeated column cannot
+    // stand in for a missing one.
+    let mut left: Vec<&[u8]> = fields.iter().map(|f| f.as_bytes()).collect();
+    header.iter().enumerate().all(|(i, cell)| {
+        let cell = if i == 0 {
+            cell.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(cell)
+        } else {
+            cell
+        };
+        match left.iter().position(|f| *f == cell) {
+            Some(at) => {
+                left.swap_remove(at);
+                true
+            }
+            None => false,
+        }
+    })
 }
 
 /// Rows of a JSON export: the elements of the top-level `data` array (or of a top-level array),

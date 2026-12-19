@@ -274,6 +274,32 @@ fn stream_download_json_and_csv_windows_stay_verbatim() {
 }
 
 #[test]
+fn stream_download_page_never_reaches_stdout() {
+    let tmp = TempDir::new().unwrap();
+    let page = format!("<html><body>{TOKEN}</body></html>");
+    let fake = Fake::start(vec![
+        Reply::text(200, &page),
+        data(b"event_name\nVideo_Load\n"),
+    ]);
+    let home = TempDir::new().unwrap();
+    let args = [
+        "stream", "download", "--app", APP, "--type", "event", "--window", "1", "-o", "-",
+    ];
+    let env = [
+        ("TMPDIR", tmp.path().to_str().unwrap()),
+        ("TMP", tmp.path().to_str().unwrap()),
+        ("TEMP", tmp.path().to_str().unwrap()),
+    ];
+    let out = run(&fake, &home, &env, &args);
+    assert_eq!(out.status.code(), Some(7), "{}", text(&out.stderr));
+    assert!(out.stdout.is_empty());
+    let out = run(&fake, &home, &env, &args);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert_eq!(out.stdout, b"event_name\nVideo_Load\n");
+    assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0);
+}
+
+#[test]
 fn stream_download_rejects_bad_type_and_output_before_request() {
     let fake = Fake::start(vec![]);
     let home = TempDir::new().unwrap();
