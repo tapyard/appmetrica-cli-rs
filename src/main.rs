@@ -3,6 +3,7 @@ mod catalog;
 mod cli;
 mod client;
 mod config;
+mod crashes;
 mod error;
 mod logs;
 mod mgmt;
@@ -213,6 +214,24 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
             }
             None => logs_export(ctx, &cli.global, args),
         },
+        Command::Crashes(args) => {
+            if cli.global.raw {
+                return Err(
+                    AppError::usage("--raw does not apply to crashes").with_hint("use --json")
+                );
+            }
+            let settings = settings(&cli.global)?;
+            let app = require_app(None, &settings)?;
+            let client = ctx.client(&settings)?;
+            crashes::run(
+                &client,
+                app,
+                &args,
+                cli.global.json,
+                !cli.global.quiet,
+                &mut ctx.out,
+            )
+        }
         Command::Get(args) => {
             if !args.path.starts_with('/') {
                 return Err(AppError::usage(format!(

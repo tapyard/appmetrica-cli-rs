@@ -444,3 +444,67 @@ pub fn logs_json(seed: u64, table: &str, fields: &[&str], rows: usize) -> Vec<u8
         .collect();
     serde_json::to_vec(&json!({ "data": data })).unwrap()
 }
+
+/// Crash group id `g` in `crashes_csv` (and in the report bodies tests build for it).
+pub fn crash_group_id(g: usize) -> u64 {
+    5_550_000 + g as u64
+}
+
+/// A Logs `crashes` CSV export: `groups` groups × `per_group` rows, fields `crash_group_id`,
+/// `crash_name`, `crash`, `os_name`, `app_version_name`, `app_build_number`, `crash_datetime`,
+/// `crash_id`. Each stack is a quoted multi-line cell: an exception line with quotes and a comma,
+/// `stack_lines` frames of generic `com.example` classes, a blank line, then another thread.
+/// Row `r` of a group is on `iOS` (even `r`) or `android`, version `2.4.0`/`2.5.0`, build
+/// `240`/`250`, and newer as `r` grows.
+pub fn crashes_csv(seed: u64, groups: usize, per_group: usize, stack_lines: usize) -> Vec<u8> {
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut writer = csv::Writer::from_writer(Vec::new());
+    writer
+        .write_record([
+            "crash_group_id",
+            "crash_name",
+            "crash",
+            "os_name",
+            "app_version_name",
+            "app_build_number",
+            "crash_datetime",
+            "crash_id",
+        ])
+        .unwrap();
+    for g in 0..groups {
+        for r in 0..per_group {
+            let class = format!("com.example.Feature{g}Controller");
+            let mut stack = format!(
+                "java.lang.IllegalStateException: \"state {}\", code {}\n",
+                hex(&mut rng, 4),
+                r
+            );
+            for k in 0..stack_lines {
+                stack.push_str(&format!(
+                    "\tat {class}.step{k}({}.java:{})\n",
+                    "Feature",
+                    k + 10
+                ));
+            }
+            stack.push_str("\n\"WorkerThread\" prio=5\n\tat com.example.Idle.wait(Idle.java:1)\n");
+            let (version, build) = if r % 2 == 0 {
+                ("2.4.0", "240")
+            } else {
+                ("2.5.0", "250")
+            };
+            writer
+                .write_record([
+                    crash_group_id(g).to_string(),
+                    format!("{class}.step0"),
+                    stack,
+                    if r % 2 == 0 { "iOS" } else { "android" }.to_string(),
+                    version.to_string(),
+                    build.to_string(),
+                    format!("2026-11-{:02} 10:{:02}:00", 24 + r % 6, r % 60),
+                    rng.random_range(1_000_000..9_999_999u64).to_string(),
+                ])
+                .unwrap();
+        }
+    }
+    writer.into_inner().unwrap()
+}
