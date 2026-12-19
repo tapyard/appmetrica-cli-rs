@@ -63,7 +63,6 @@ impl Client {
     }
 
     /// The same agent and token for another, already validated base URL.
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by the push commands"))]
     pub fn with_base(&self, base: &str) -> Client {
         Client {
             agent: self.agent.clone(),

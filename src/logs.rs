@@ -137,7 +137,6 @@ impl ExportResult {
 /// What `write_stream` counts while it writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Count {
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by stream download"))]
     Nothing,
     CsvRows,
     JsonRows,
