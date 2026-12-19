@@ -170,3 +170,53 @@ other management paths answer 401 with JSON. An unknown `/datastream/v1/…` pat
   `creation_date` is ISO 8601 with an offset.
 - The docs ask for a token with the `appmetrica:read` and `appmetrica:write` scopes; whether the
   Push reads work with `appmetrica:read` alone was not checked.
+
+## Logs, Data Stream, Push — probed 2026-12-19
+
+Release build, token scope `appmetrica:read`, absolute past windows, one export at a time.
+Requests: probe 1 — 25, probe 4 — 1, probe 5 — 5, real-shape samples — 20; 51 in total,
+counted per HTTP request including polls. The token was found 0 times in every captured
+stdout, stderr and export file.
+
+### Logs exports
+
+- 202 bodies are `text/plain`: `Your query is added to the queue.`, `Wait for result. Progress
+  is 0%.`, and with a `Cache-Control` that rejects the existing file `Your query is moved to the
+  end of the queue due to provided Cache-Control restriction.` A ready file is 200 with
+  `Content-Type: text/csv` and `Transfer-Encoding: chunked` (no `Content-Length`).
+- `Cache-Control: max-age=600` on a file built a few minutes earlier → 200, the same bytes.
+  `max-age=30` on the same file → 202 (rebuild). A request with no `Cache-Control` sent right
+  after → 202 as well: while a rebuild runs, identical requests do not get the older file.
+  Applied: the CLI keeps `max-age` and computes it from the window end (see `cache_control`).
+- The same request again after exit 6 resumed the server job (the re-run finished in seconds).
+- `Shards-Unavailable` was absent on every 200 (without `skip_unavailable_shards`); the summary
+  then says `none`.
+- Two `--where` filters on one window returned exactly the rows of a local AND filter of the
+  unfiltered export of that window. Applied: the "not verified to combine" warning is removed.
+- Unknown field → 400 `Undefined parameter: <field> in fields`; the CLI's nearest-field hint
+  parses it.
+- `push_tokens` without `date_since`/`date_until` → 400 `Query uses too old since_date`; with
+  them → 202. The reference page lists no dates. Applied: `--from` is required for every table.
+- CSV: a header line, LF line ends, RFC 4180 quoting (quotes doubled inside quoted cells). JSON:
+  `{"data":[{…},…]}` with one row object per line.
+- `Accept: application/json` on a `.csv` export → 200 `text/csv` as with `Accept: */*`; the
+  CLI sends `*/*`.
+- `os_name` values are lowercase (`ios`, `android`), in `events` and `crashes`.
+- Row counts: the hourly `ym:ce:allEvents` of a window equalled the rows of its `events` export.
+- `crashes`: Reporting `ym:cr:crashGroup` rows carry `id` (a 19-digit number as text) and
+  `name`; the Logs `crash_group_id` equals that `id` (every probed group found its samples).
+  `crash_name` can be empty in Logs, so the id is the join key. A `crash` cell holds every
+  thread of the report (one day, 67 rows ≈ 7.5 MB), hence the trim to the crashing thread.
+- Real samples (default fields, `limit` 200, one day) keep these column kinds: ids and build
+  numbers are integers (`app_build_number` too, though the reference leaves its type blank),
+  `…_datetime` is `YYYY-MM-DD HH:MM:SS`, `os_version` mixes `17`, `17.4` and `17.4.1`,
+  `profile_id` is often empty.
+- `logs queue` with no running export → 200 `[]`.
+
+### Data Stream and Push (an app without Data Stream or push groups)
+
+- `stream status` → 200 `{"status":{"streams":[],"export_fields":[]}}`; `stream settings` →
+  200 with `enabled: false`. So "Data Stream off" is not a 403/404 for this token: the CLI's
+  empty-table note ("Data Stream may be off") is the path users see.
+- `push groups` (push host) → 200 `{"groups":[]}`: Push reads work with `appmetrica:read`.
+  `push status` was not probed (no transfer id exists without sending a push).

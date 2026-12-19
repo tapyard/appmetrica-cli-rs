@@ -9,8 +9,8 @@ exports, crashes and app management data, printed as compact TSV or JSON.
 deletes anything. The Post API has no read endpoints and is not covered.
 
 **Status:** under development; no release yet. Management commands, reports (`report`, `series`,
-`drill`), the offline `catalog` and `guide`, `logs status` and `get` work today; Logs exports and
-crashes come next.
+`drill`), the offline `catalog` and `guide`, Logs exports (`logs`), `crashes`, `stream`, `push`
+and `get` work today.
 
 ## Install
 
@@ -82,7 +82,10 @@ the default host `https://api.appmetrica.yandex.ru`. The `push` commands use
 | `catalog [NS] [--grep TEXT]` | offline | `appmetrica-cli-rs catalog cr --grep version` |
 | `catalog logs [TABLE]` | offline | `appmetrica-cli-rs catalog logs events` |
 | `guide [TOPIC]` | offline | `appmetrica-cli-rs guide filters` |
+| `logs <TABLE>` | `GET /logs/v1/export/{table}.{csv,json}` | `appmetrica-cli-rs logs events --app 1234567 --from yesterday --to yesterday -o events.csv` |
+| `logs queue` | `GET /logs/v1/export/get_active_queries` | `appmetrica-cli-rs logs queue --app 1234567` |
 | `logs status` | `GET /management/v1/logsapi/status` | `appmetrica-cli-rs logs status` |
+| `crashes` | `report` + Logs `crashes` | `appmetrica-cli-rs crashes --app 1234567 --os ios --version 2.4.0` |
 | `stream status` | `GET /datastream/v1/application/{id}/status` | `appmetrica-cli-rs stream status --app 1234567` |
 | `stream download` | `GET /datastream/v1/application/{id}/data` | `appmetrica-cli-rs stream download --app 1234567 --type event --window 1767225600 -o events.csv` |
 | `stream settings` | `GET /management/v1/application/{id}/datastream/settings` | `appmetrica-cli-rs stream settings --app 1234567` |
@@ -105,10 +108,41 @@ offline, without a token. `guide` covers ids, filters, recipes and exit codes.
 `stream` needs Data Stream turned on for the organization and configured for the app.
 `stream status` lists one row per 5-minute window; its `window` column is the value for
 `stream download --window`, and `--type` is the stream's data type (`event`, `crash`, …).
-`stream download` writes the window's file as sent (CSV or JSON, per `stream settings`) to
-a temporary `FILE.<id>.part` and renames it to `FILE` when complete; `-o -` writes to stdout. A 404 there means the window
-has no data. `push` talks to `https://push.api.appmetrica.yandex.net` (the only push name whose
+`stream download` writes the window's file as sent (CSV or JSON, per `stream settings`) to a
+temporary `FILE.<id>.part` and renames it to `FILE` when complete; `-o -` writes to stdout. A 404
+there means the window has no data. `push` talks to `https://push.api.appmetrica.yandex.net` (the only push name whose
 certificate matches), or to `APPMETRICA_PUSH_HOST` if set; `--host` does not apply to it.
+
+## Logs exports and crashes
+
+```
+appmetrica-cli-rs logs events --app 1234567 --from yesterday --to yesterday -o events.csv
+appmetrica-cli-rs logs events --app 1234567 --fields event_name,event_datetime,appmetrica_device_id \
+  --where event_name=Video_Load --from 2026-12-01 --to 2026-12-07 -o video_load.csv --head 5
+appmetrica-cli-rs logs crashes --app 1234567 --from 2daysAgo --format json -o crashes.json --wait 30m
+appmetrica-cli-rs crashes --app 1234567 --from 2026-11-24 --to 2026-11-30 --os ios --version 2.4.0 --limit 3
+```
+
+- `logs <table>` needs `--from` and `-o FILE` (`-o -` for stdout); `--to` defaults to `now`. The
+  file is written to a temporary `FILE.<id>.part` and renamed when complete; a cut download leaves
+  no file (an existing `FILE` stays) and exits 7.
+- The server prepares the file while the command polls the same request (5, 10, 20, then every
+  30 s within `--wait`, default 90s). Exit 6 means still preparing: run the same command again
+  (without `--fresh`); with relative dates the hint also prints the absolute window to pin.
+- Dates are in the app's time zone; an end of `now`/`today` is rounded down to 10 minutes. A
+  window that may still be open asks the server for a file at most 10 minutes old; a closed one
+  reuses the server's file; `--fresh` forces a new one.
+- `--fields default` (the default) is the table's preset (`catalog logs <table>`). `--where` filters
+  on the server and several combine with AND; `--limit N` caps rows.
+- Export bodies are written verbatim (no secrets filter): they are the rows you asked for, with
+  device and profile ids. Keep them local.
+- One summary line on stderr (also with `-q`): path · rows · size · prepared in · shards
+  unavailable · window (app time zone).
+- `crashes` takes the top groups from Reporting (`ym:cr:crashes`, `ym:cr:crashDevices` by
+  `ym:cr:crashGroup`, filtered by `--os` (lowercased), `--version`, `--build`), so counts match the
+  UI, and joins the latest samples from one Logs `crashes` export by crash group id. Stacks show the
+  crashing thread, cut to `--stack-lines`; a group with none prints `no sample in export`.
+  `--json` gives `{"groups":{"columns":…,"rows":…},"samples":[…]}`.
 
 ## API coverage
 

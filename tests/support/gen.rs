@@ -392,8 +392,16 @@ fn logs_rows(seed: u64, table: &str, fields: &[&str], rows: usize) -> Vec<Vec<Va
                 .iter()
                 .zip(&kinds)
                 .map(|(field, kind)| {
-                    if field.ends_with("timestamp") || *kind == "integer" {
+                    // Build numbers are integers in real exports though the reference leaves
+                    // their type blank.
+                    if field.ends_with("timestamp")
+                        || *kind == "integer"
+                        || *field == "app_build_number"
+                    {
                         json!(rng.random_range(1_700_000_000..1_800_000_000u64))
+                    } else if *field == "os_name" {
+                        // Lowercase, as the Logs API sends it.
+                        json!(["ios", "android"][i % 2])
                     } else if field.ends_with("datetime") {
                         json!(date(&mut rng))
                     } else if field.ends_with("event_name") {

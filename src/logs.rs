@@ -83,7 +83,8 @@ pub struct ExportReq {
     /// Field names; empty or `["default"]` means the table's preset (`in_default`).
     pub fields: Vec<String>,
     pub limit: Option<u64>,
-    /// Required for every table that takes dates; must be `None` for `push_tokens`.
+    /// Required: every table takes a window (live, `push_tokens` too, though its reference page
+    /// lists no dates).
     pub from: Option<String>,
     /// `None` means `now`.
     pub to: Option<String>,
@@ -112,7 +113,7 @@ pub struct ExportResult {
     pub prepared_in: Duration,
     /// The `Shards-Unavailable` header, when sent.
     pub shards_unavailable: Option<String>,
-    /// `(date_since, date_until)` as sent, app time zone; `None` for a table without dates.
+    /// `(date_since, date_until)` as sent, app time zone (`None` only without `from`).
     pub window: Option<(String, String)>,
     /// The reader of stdout closed the pipe before the end; counts cover what was written.
     pub closed_early: bool,
@@ -172,7 +173,7 @@ pub fn export(
         eprintln!("{}", crate::printable(&client.redact(&warning), &[]));
     }
     check_output(&out)?;
-    let window = window(client, req, &rules)?;
+    let window = window(client, req)?;
     let cache = window.as_ref().and_then(|w| w.cache.clone());
     let mut query: Vec<(&str, String)> = vec![("application_id", req.app.to_string())];
     if let Some(w) = &window {
@@ -362,8 +363,6 @@ impl Pacer {
 
 /// Which request parameters a table takes (Logs API reference, one page per table).
 struct Rules {
-    /// `date_since`/`date_until` (required); `push_tokens` has none.
-    dates: bool,
     /// `date_dimension`; `postbacks` has none.
     date_dimension: bool,
     /// Extra documented parameters, sent through `--where` without a field warning.
@@ -382,7 +381,6 @@ pub fn check_table(table: &str) -> Result<(), AppError> {
 fn rules(table: &str) -> Result<Rules, AppError> {
     check_table(table)?;
     Ok(Rules {
-        dates: table != "push_tokens",
         date_dimension: table != "postbacks",
         params: if table == "profiles_v2" {
             &["version", "update_timestamp"]
@@ -414,16 +412,9 @@ fn fields(req: &ExportReq) -> Vec<String> {
 /// Flag combinations the table or the API does not take; all before any request.
 fn check(req: &ExportReq, rules: &Rules) -> Result<(), AppError> {
     let table = &req.table;
-    if !rules.dates && (req.from.is_some() || req.to.is_some()) {
-        return Err(AppError::usage(format!(
-            "`{table}` takes no --from/--to (the API has no date window for it)"
-        ))
-        .with_hint(format!(
-            "appmetrica-cli-rs logs {table} --app {} -o {table}.csv",
-            req.app
-        )));
-    }
-    if rules.dates && req.from.is_none() {
+    // The `push_tokens` page lists no dates, but the API answers `400 Query uses too old
+    // since_date` without them (probed 2026-12-19): every table needs a window.
+    if req.from.is_none() {
         return Err(
             AppError::usage(format!("`logs {table}` needs --from")).with_hint(format!(
                 "appmetrica-cli-rs logs {table} --app {} --from yesterday --to yesterday -o {table}.csv",
@@ -472,15 +463,6 @@ fn warnings(req: &ExportReq, fields: &[String]) -> Vec<String> {
             Some(near) => format!("warning: {name} is not in the catalog; nearest: {near}"),
             None => format!("warning: {name} is not in the catalog"),
         });
-    }
-    if req
-        .wheres
-        .iter()
-        .filter(|(k, _)| !params.contains(&k.as_str()))
-        .count()
-        > 1
-    {
-        out.push("warning: multiple --where filters are not verified to combine".to_string());
     }
     out
 }
@@ -535,8 +517,8 @@ struct Window {
     relative: bool,
 }
 
-fn window(client: &Client, req: &ExportReq, rules: &Rules) -> Result<Option<Window>, AppError> {
-    let (Some(from), true) = (req.from.as_deref(), rules.dates) else {
+fn window(client: &Client, req: &ExportReq) -> Result<Option<Window>, AppError> {
+    let Some(from) = req.from.as_deref() else {
         return Ok(None);
     };
     let to = req.to.as_deref().unwrap_or("now");
@@ -1413,14 +1395,14 @@ mod tests {
     fn per_table_params() {
         let checked = |r: &ExportReq| check(r, &rules(&r.table).unwrap());
         assert!(checked(&req("events")).is_ok());
-        // push_tokens has no dates.
-        assert!(checked(&req("push_tokens")).is_err());
+        // Every table needs a window, push_tokens too (live, unlike its reference page).
+        assert!(checked(&req("push_tokens")).is_ok());
         assert!(
             checked(&ExportReq {
                 from: None,
                 ..req("push_tokens")
             })
-            .is_ok()
+            .is_err()
         );
         assert!(
             checked(&ExportReq {

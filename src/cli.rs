@@ -392,7 +392,7 @@ Examples:
   appmetrica-cli-rs logs events --app 1234567 --fields event_name,event_datetime,appmetrica_device_id --where event_name=Video_Load --from 2026-12-01 --to 2026-12-07 -o video_load.csv --head 5
   appmetrica-cli-rs logs crashes --app 1234567 --from 2daysAgo --format json -o crashes.json --wait 30m
   appmetrica-cli-rs logs sessions_starts --app 1234567 --from today --limit 1000 -o -
-  appmetrica-cli-rs logs push_tokens --app 1234567 -o push_tokens.csv
+  appmetrica-cli-rs logs push_tokens --app 1234567 --from 7daysAgo --to yesterday -o push_tokens.csv
   appmetrica-cli-rs logs queue --app 1234567
   appmetrica-cli-rs logs status
 
@@ -419,7 +419,7 @@ pub struct LogsArgs {
         default_value = "default"
     )]
     pub fields: Vec<String>,
-    /// Start: YYYY-MM-DD, "YYYY-MM-DD HH:MM:SS", today, yesterday or NdaysAgo (required where the table has dates)
+    /// Start: YYYY-MM-DD, "YYYY-MM-DD HH:MM:SS", today, yesterday or NdaysAgo (required)
     #[arg(long, value_name = "DATE")]
     pub from: Option<String>,
     /// End: the same forms or now [default: now]

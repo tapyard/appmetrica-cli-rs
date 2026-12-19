@@ -440,7 +440,8 @@ fn unknown_field_400_hint() {
     let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
     let fake = Fake::start(vec![Reply::json(
         400,
-        &json!({"errors": [{"message": "Unknown field: event_nme"}]}),
+        // The live message text (probed 2026-12-19).
+        &json!({"errors": [{"message": "Undefined parameter: event_nme in fields"}]}),
     )]);
     let target = dir.path().join("e.csv");
     let out = logs(
@@ -457,7 +458,7 @@ fn unknown_field_400_hint() {
     assert_eq!(
         text(&out.stderr),
         "warning: event_nme is not in the catalog; nearest: event_name\n\
-         error: api: HTTP 400: Unknown field: event_nme\nhint: nearest: event_name\n"
+         error: api: HTTP 400: Undefined parameter: event_nme in fields\nhint: nearest: event_name\n"
     );
 }
 
@@ -520,26 +521,37 @@ fn fields_default_includes_device_id_excludes_ad_ids() {
 }
 
 #[test]
-fn multiple_where_warns() {
+fn multiple_where_sent_in_order_without_warning() {
+    // Live (2026-12-19): two filters combine as AND, so no warning.
     let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
-    let fake = Fake::start(vec![body(200, csv(1)), body(200, csv(1))]);
+    let fake = Fake::start(vec![body(200, csv(1))]);
     let target = dir.path().join("e.csv");
-    let run = |wheres: &[&str]| {
-        let out = logs(
-            &fake,
-            &home,
-            &[&["events"][..], &DAY, wheres, &["-o", path_arg(&target)]].concat(),
-        );
-        assert_eq!(code(&out), Some(0));
-        text(&out.stderr)
-    };
-    let warning = "warning: multiple --where filters are not verified to combine\n";
-    assert!(!run(&["--where", "event_name=Video_Load"]).contains(warning));
+    let out = logs(
+        &fake,
+        &home,
+        &[
+            &["events"][..],
+            &DAY,
+            &[
+                "--where",
+                "event_name=Video_Load",
+                "--where",
+                "os_name=ios",
+                "-o",
+                path_arg(&target),
+            ],
+        ]
+        .concat(),
+    );
+    assert_eq!(code(&out), Some(0));
     assert!(
-        run(&["--where", "event_name=Video_Load", "--where", "os_name=ios"]).starts_with(warning)
+        !text(&out.stderr).contains("warning"),
+        "{}",
+        text(&out.stderr)
     );
     let reqs = fake.requests();
-    assert_eq!(param(&reqs[1], "os_name"), Some("ios"));
+    assert_eq!(param(&reqs[0], "event_name"), Some("Video_Load"));
+    assert_eq!(param(&reqs[0], "os_name"), Some("ios"));
 }
 
 #[test]
@@ -705,21 +717,27 @@ fn stdout_stream() {
 }
 
 #[test]
-fn push_tokens_sends_no_dates() {
+fn push_tokens_needs_a_window() {
     let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
     let fake = Fake::start(vec![body(200, b"token\nabc\n".to_vec())]);
     let target = dir.path().join("p.csv");
     let out = logs(
         &fake,
         &home,
-        &["push_tokens", "--fields", "token", "-o", path_arg(&target)],
+        &[
+            &["push_tokens", "--fields", "token"][..],
+            &DAY,
+            &["-o", path_arg(&target)],
+        ]
+        .concat(),
     );
     assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
     let reqs = fake.requests();
-    assert_eq!(reqs.len(), 1, "no app request");
     assert_eq!(reqs[0].path, "/logs/v1/export/push_tokens.csv");
-    assert_eq!(keys(&reqs[0]), ["application_id", "fields"]);
-    assert!(text(&out.stderr).trim_end().ends_with(" · no date window"));
+    assert_eq!(
+        keys(&reqs[0]),
+        ["application_id", "date_since", "date_until", "fields"]
+    );
 }
 
 #[test]
@@ -756,8 +774,8 @@ fn usage_errors_send_nothing() {
         ),
         (vec!["events", "-o", file], "`logs events` needs --from"),
         (
-            [&["push_tokens", "-o", file][..], &DAY].concat(),
-            "`push_tokens` takes no --from/--to",
+            vec!["push_tokens", "-o", file],
+            "`logs push_tokens` needs --from",
         ),
         (
             [&["postbacks", "--by", "receive", "-o", file][..], &DAY].concat(),

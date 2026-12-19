@@ -62,8 +62,14 @@ fn guide_topic_filters() {
             section.to_lowercase().starts_with(&format!("## {topic}")),
             "{section}"
         );
-        assert!(section.contains("later release"), "{topic}");
+        assert_eq!(
+            section.contains("later release"),
+            topic == "install",
+            "{topic}"
+        );
     }
+    let logs = guide(&["logs"]);
+    assert!(logs.contains("without\n  `--fresh`") && logs.contains("pin the window"));
 }
 
 #[test]

@@ -80,14 +80,28 @@ appmetrica-cli-rs catalog cr --grep version
   `appmetrica-cli-rs report --app 1234567 -m ym:cr2:crashesFreeDevicesPercentage,ym:cr2:crashesFreeSessionsPercentage -d ym:cr2:appVersionDetails --accuracy full`
 - Crash counts per version mean little without that version's user base: a fresh rollout
   always looks stable.
-- A `crashes` command with sample stacks per group comes in a later release.
+- `crashes --app 1234567 --os ios --version 2.4.0` lists the top groups (Reporting counts, as
+  the UI shows) with the latest sample stacks from one Logs export, cut to the crashing thread.
+  Defaults: `--from 7daysAgo --to yesterday`, 5 groups, 3 samples, `--stack-lines 40`.
+- `--match TEXT` filters samples locally; exit 6 works as for `logs` (re-run, or pin the period
+  the hint prints).
 
 ## Logs
 
-- `logs status` shows whether the Logs API is available for the token.
-- `catalog logs` lists the export tables; `catalog logs events` lists a table's fields, with
-  `in_default` marking the fields an investigation usually needs.
-- Raw exports (`logs <table>`) come in a later release.
+- `logs <table> --app 1234567 --from 2026-12-01 --to 2026-12-07 -o events.csv` exports raw rows;
+  `-o -` streams to stdout. Tables: `catalog logs`; fields: `catalog logs <table>`
+  (`--fields default` is the preset). Every table needs `--from`; `--to` defaults to `now`.
+- Dates are in the app's time zone. `now`/`today` as the end round down to 10 minutes.
+- The server prepares the file while the command polls (5, 10, 20, then every 30 s) within
+  `--wait` (default 90s). Exit 6 = still preparing: run the same command again, without
+  `--fresh`; with relative dates, pin the window the hint prints (`--from "…" --to "…"`).
+- Big exports: `--wait 30m`, run in the background, check the summary line on stderr.
+- A window that is over reuses the server's file; one that may still be open asks for a file at
+  most 10 minutes old. `--fresh` forces a new one. Exit 5 = queue of 3 exports per app is full:
+  `logs queue --app 1234567`.
+- `--where field=value` filters on the server (equality; several combine with AND); `--limit N`
+  caps rows (which rows is not guaranteed).
+- Rows carry device and profile ids: keep export files local, out of repos and chats.
 
 ## Install
 
