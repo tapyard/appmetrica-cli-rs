@@ -260,15 +260,24 @@ fn parse_body(response: &mut Response<ureq::Body>) -> Result<Value, AppError> {
 
 /// The API's `errors[].message` texts joined by `; ` (they name the rejected value), else its
 /// `message` field, else the body; whole, with secrets filtered and the token redacted, so that
-/// clipping later cannot split a secret.
+/// clipping later cannot split a secret. A body that is JSON by its type or its look but does
+/// not parse is not shown at all: the secrets filter works on parsed keys, and the text of a
+/// broken object can hold a write credential.
 fn api_message(response: &mut Response<ureq::Body>, token: &str) -> String {
+    let json_type = response
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.to_ascii_lowercase().contains("json"));
     let text = response
         .body_mut()
         .with_config()
         .limit(BODY_LIMIT)
         .read_to_string()
         .unwrap_or_default();
-    let message = match serde_json::from_str::<Value>(&text) {
+    // A byte order mark is not JSON whitespace: with it a valid body would not parse.
+    let body = text.trim_start_matches('\u{feff}');
+    let message = match serde_json::from_str::<Value>(body) {
         Ok(mut value) => {
             redact_secrets(&mut value);
             let errors: Vec<&str> = value
@@ -286,13 +295,25 @@ fn api_message(response: &mut Response<ureq::Body>, token: &str) -> String {
                 value.to_string()
             }
         }
+        Err(_) if json_type || looks_like_json(body) => {
+            format!("unparseable error body ({} bytes) suppressed", text.len())
+        }
         Err(_) => {
-            let mut value = Value::String(text);
+            let mut value = Value::String(body.to_string());
             redact_secrets(&mut value);
             value.as_str().unwrap_or_default().to_string()
         }
     };
     redact_token(&message, token)
+}
+
+/// Text that starts like a JSON document or holds a quoted key (`"name":`) anywhere.
+fn looks_like_json(text: &str) -> bool {
+    let quoted_key = || {
+        text.match_indices('"')
+            .any(|(i, _)| text[i + 1..].trim_start().starts_with(':'))
+    };
+    text.trim_start().starts_with(['{', '[']) || quoted_key()
 }
 
 /// At most `EXCERPT_CHARS` of `message` for display. Server text may carry terminal escape
