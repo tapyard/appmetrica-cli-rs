@@ -29,23 +29,78 @@ pub fn token_path_with(env: Env) -> Result<PathBuf, AppError> {
 
 /// What a token must look like, for hints. Never printed next to a rejected value.
 const TOKEN_SHAPE: &str =
-    "a token is 8 or more characters from A-Z a-z 0-9 . _ ~ + / = - and not a plain number";
+    "a token is 8 or more characters from A-Z a-z 0-9 . _ ~ - and not a number";
 
 /// The token file is small; a larger one is not a token file.
 const TOKEN_FILE_LIMIT: u64 = 64 * 1024;
 
-/// OAuth tokens are URL-safe text. The shape is also what keeps masking sound: such a token is
-/// written verbatim inside JSON strings and TSV cells (no escaping hides it from a literal
-/// replace), and it cannot match JSON syntax: no quote, backslash, space or control character,
-/// longer than `null`/`true`/`false`, and not made of number characters only.
+/// A token is 8 or more of the RFC 3986 unreserved characters. The shape is what keeps masking
+/// sound: such a token is written the same everywhere, inside JSON strings, TSV cells and URLs
+/// (no JSON escape or percent-encoding hides it from a literal replace), and it cannot match
+/// JSON syntax: no quote, backslash, space or control character, longer than
+/// `null`/`true`/`false`, and neither a number nor a piece of one.
 pub fn valid_token(token: &str) -> bool {
     token.len() >= 8
         && token
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "._~+/=-".contains(c))
-        && !token
-            .chars()
-            .all(|c| c.is_ascii_digit() || ".eE+-".contains(c))
+            .all(|c| c.is_ascii_alphanumeric() || "._~-".contains(c))
+        && !is_json_number(token)
+        && !is_number_fragment(token)
+}
+
+/// How many ASCII digits `bytes` starts with.
+fn digits(bytes: &[u8]) -> usize {
+    bytes.iter().take_while(|b| b.is_ascii_digit()).count()
+}
+
+/// The whole of `s` is a JSON number: `-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?`.
+fn is_json_number(s: &str) -> bool {
+    let b = s.as_bytes();
+    let mut i = usize::from(b.first() == Some(&b'-'));
+    let int = digits(&b[i..]);
+    if int == 0 || (int > 1 && b[i] == b'0') {
+        return false;
+    }
+    i += int;
+    if b.get(i) == Some(&b'.') {
+        let frac = digits(&b[i + 1..]);
+        if frac == 0 {
+            return false;
+        }
+        i += 1 + frac;
+    }
+    if matches!(b.get(i), Some(b'e' | b'E')) {
+        let sign = usize::from(matches!(b.get(i + 1), Some(b'+' | b'-')));
+        let exp = digits(&b[i + 1 + sign..]);
+        if exp == 0 {
+            return false;
+        }
+        i += 1 + sign + exp;
+    }
+    i == b.len()
+}
+
+/// The whole of `s` can be cut out of a number as the JSON serializer writes one
+/// (`-?[0-9]+(\.[0-9]+)?(e-?[0-9]{1,3})?`), i.e. it matches
+/// `-?[0-9]*(\.[0-9]*)?(e-?[0-9]{0,3})?`. Such a value is not always a number itself
+/// (`01234567`, `1234567e`), yet masking it would cut `101234567` or `1.1234567e20` in the
+/// output and leave invalid JSON.
+fn is_number_fragment(s: &str) -> bool {
+    let b = s.as_bytes();
+    let mut i = usize::from(b.first() == Some(&b'-'));
+    i += digits(&b[i..]);
+    if b.get(i) == Some(&b'.') {
+        i += 1 + digits(&b[i + 1..]);
+    }
+    if b.get(i) == Some(&b'e') {
+        let sign = usize::from(b.get(i + 1) == Some(&b'-'));
+        let exp = digits(&b[i + 1 + sign..]);
+        if exp > 3 {
+            return false;
+        }
+        i += 1 + sign + exp;
+    }
+    i == b.len()
 }
 
 /// The stored token for masking output, if a usable one is there. Best-effort: anything else
@@ -293,6 +348,59 @@ mod tests {
         let path = dir.join("token.json");
         std::fs::write(&path, json).unwrap();
         TokenSource::File(path)
+    }
+
+    #[test]
+    fn token_shape() {
+        for good in [
+            "Az09._~-",
+            "ci-dummy-token",
+            "y0_AbCd-0123456789",
+            // Number characters only, but neither a number nor a piece of one.
+            "e1234567",
+            "1e2e3456",
+            "1.2.3.4.5",
+            "1234567E",
+            "12345-678",
+            "1ee12345",
+            "--------",
+        ] {
+            assert!(valid_token(good), "{good}");
+        }
+        for bad in [
+            "",
+            "short-1",
+            "has space-1",
+            "quote\"-12345",
+            "back\\slash-1",
+            "comma,-12345",
+            // Reserved in URLs: they would be percent-encoded there.
+            "plus+-12345",
+            "slash/-1234",
+            "equals=-123",
+            "percent%41-1",
+            "кириллица-1",
+            // JSON numbers.
+            "12345678",
+            "-1234567",
+            "1234.5678",
+            "1e100000",
+            "1E100000",
+            "1e-12345",
+            "0.1234567",
+            // Pieces of a serialized number: masking them would cut a number in the output.
+            "01234567",
+            "1234567e",
+            "234567e-7",
+            ".1234567",
+            "1234567.",
+            "34.5e123",
+        ] {
+            assert!(!valid_token(bad), "{bad}");
+        }
+        assert!(is_json_number("0") && is_json_number("-0.5e+10") && is_json_number("10"));
+        assert!(!is_json_number("01") && !is_json_number("1.") && !is_json_number("1e"));
+        assert!(!is_json_number("-") && !is_json_number("") && !is_json_number("1x"));
     }
 
     #[test]

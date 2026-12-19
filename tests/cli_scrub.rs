@@ -475,7 +475,16 @@ fn both_token_sources_are_masked_in_warnings_and_summaries() {
 fn json_stays_valid_whatever_the_token_variable_holds() {
     let home = TempDir::new().unwrap();
     let fake = Fake::start(vec![]);
-    for value in ["null", "true", "12345678", "rows", "\"", "t"] {
+    for value in [
+        "null",
+        "true",
+        "12345678",
+        "rows",
+        "\"",
+        "t",
+        "catalog+",
+        "a/b=c+d-e",
+    ] {
         let out = cli(&fake.url(), &home)
             .env("APPMETRICA_TOKEN", value)
             .args(["catalog", "logs", "--json"])
@@ -494,7 +503,7 @@ fn json_stays_valid_whatever_the_token_variable_holds() {
 #[test]
 fn echoed_token_is_gone_from_parsed_json() {
     let home = TempDir::new().unwrap();
-    let token = "Az09._~+/=-synthetic";
+    let token = "Az09._~-synthetic";
     let body = json!({ "echo": format!("you sent {token}"), token: 1, "n": 12345678 });
     let fake = Fake::start(vec![Reply::json(200, &body), Reply::json(200, &body)]);
     for args in [&["get", "/x"][..], &["partners", "--json"]] {
@@ -632,4 +641,92 @@ fn fifo_or_oversized_token_file_never_blocks() {
         );
     }
     assert!(fake.requests().is_empty());
+}
+
+fn store_token(home: &TempDir, token: &str) {
+    std::fs::create_dir_all(config_dir(home)).unwrap();
+    std::fs::write(
+        config_dir(home).join("token.json"),
+        json!({ "access_token": token }).to_string(),
+    )
+    .unwrap();
+}
+
+/// Token characters are never percent-encoded, so a token echoed inside a URL (in the path or
+/// as the value of a pair with a harmless name) is the same text and is masked: on stdout for
+/// a 200, on stderr for an API error, for the environment token and for the stored one.
+#[test]
+fn token_echoed_inside_a_url_is_masked() {
+    let token = "Az09._~-synthetic-url-token";
+    let echo = |t: &str| format!("https://demo.invalid/{t}/x?next={t}&n=1#{t}");
+    let masked = echo("<redacted>");
+    for from_env in [true, false] {
+        let home = TempDir::new().unwrap();
+        if !from_env {
+            store_token(&home, token);
+        }
+        let body = json!({ "partners": [{ "id": 1, "link": echo(token) }] });
+        let fake = Fake::start(vec![
+            Reply::json(200, &body),
+            Reply::json(200, &body),
+            Reply::json(
+                400,
+                &json!({ "message": format!("bad link {}", echo(token)) }),
+            ),
+            Reply::text(400, &format!("bad link {}", echo(token))),
+        ]);
+        let run = |args: &[&str]| {
+            let mut cmd = cli(&fake.url(), &home);
+            if from_env {
+                cmd.env("APPMETRICA_TOKEN", token);
+            } else {
+                cmd.env_remove("APPMETRICA_TOKEN");
+            }
+            cmd.args(args).output().unwrap()
+        };
+
+        let out = run(&["get", "/x"]);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        assert_clean(&out, token);
+        let doc: Value = serde_json::from_slice(&out.stdout).expect("valid JSON");
+        assert_eq!(doc["partners"][0]["link"], json!(masked));
+
+        let out = run(&["partners"]);
+        assert_clean(&out, token);
+        assert_eq!(
+            text(&out.stdout),
+            format!("id\tlink\n1\t{masked}\n# rows 1\n")
+        );
+
+        for _ in 0..2 {
+            let out = run(&["get", "/x"]);
+            assert_eq!(out.status.code(), Some(4));
+            assert_clean(&out, token);
+            assert_eq!(
+                text(&out.stderr),
+                format!("error: api: HTTP 400: bad link {masked}\n")
+            );
+        }
+        assert_eq!(
+            fake.requests()[0].header("authorization"),
+            Some(format!("OAuth {token}").as_str())
+        );
+    }
+}
+
+/// A stored value that is a piece of a serialized number is not a token: it is not masked, so
+/// numbers in the output stay whole.
+#[test]
+fn number_pieces_are_not_tokens_and_numbers_stay_whole() {
+    let body = json!({ "a": 101234567, "b": 1.1234567e20, "c": "x01234567x1234567e" });
+    for piece in ["01234567", "1234567e"] {
+        let home = TempDir::new().unwrap();
+        store_token(&home, piece);
+        let fake = Fake::start(vec![Reply::json(200, &body)]);
+        let out = run(&fake, &home, &["get", "/x"]);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        let doc: Value = serde_json::from_slice(&out.stdout)
+            .unwrap_or_else(|e| panic!("{piece}: {e}: {}", text(&out.stdout)));
+        assert_eq!(doc, body, "{piece}");
+    }
 }
