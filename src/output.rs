@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::redact::redact_secrets;
+use crate::redact::{redact_header_values, redact_headers, redact_secrets};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cell {
@@ -68,7 +68,7 @@ impl Cell {
 
     fn tsv(&self) -> String {
         match self {
-            Cell::Str(s) => escape_tsv(s),
+            Cell::Str(s) => escape_tsv(&redact_headers(s)),
             Cell::Int(i) => i.to_string(),
             Cell::Num(v) if !v.is_finite() => String::new(),
             // Rust's f64 Display never uses exponent notation; whole values print without `.0`.
@@ -79,7 +79,7 @@ impl Cell {
 
     fn json(&self) -> Value {
         match self {
-            Cell::Str(s) => Value::String(s.clone()),
+            Cell::Str(s) => Value::String(redact_headers(s)),
             Cell::Int(i) => Value::from(*i),
             Cell::Num(v) => match as_whole(*v) {
                 Some(i) => Value::from(i),
@@ -113,16 +113,16 @@ fn tsv_line(cells: impl Iterator<Item = String>) -> String {
 }
 
 #[derive(Serialize)]
-struct JsonTable<'a> {
-    columns: &'a [String],
+struct JsonTable {
+    columns: Vec<String>,
     rows: Vec<Vec<Value>>,
     totals: Option<Vec<Value>>,
-    meta: JsonMeta<'a>,
+    meta: JsonMeta,
 }
 
 #[derive(Serialize)]
-struct JsonMeta<'a> {
-    footer: &'a [String],
+struct JsonMeta {
+    footer: Vec<String>,
 }
 
 fn json_cells(cells: &[Cell]) -> Vec<Value> {
@@ -138,10 +138,14 @@ fn json_cells(cells: &[Cell]) -> Vec<Value> {
 /// `footer` before calling this.
 ///
 /// `Mode::Raw` renders a table as JSON; raw API bodies go through `render_raw`.
+///
+/// `Authorization:` header values are masked inside each string cell, before the cell is
+/// serialized: masking the finished text would cut a JSON string's closing quote or a row's
+/// later columns.
 pub fn render(table: &Table, mode: Mode, out: &mut dyn Write) -> io::Result<()> {
     match mode {
         Mode::Tsv => {
-            let mut text = tsv_line(table.columns.iter().map(|c| escape_tsv(c)));
+            let mut text = tsv_line(table.columns.iter().map(|c| escape_tsv(&redact_headers(c))));
             for row in &table.rows {
                 text.push_str(&tsv_line(row.iter().map(Cell::tsv)));
             }
@@ -150,7 +154,12 @@ pub fn render(table: &Table, mode: Mode, out: &mut dyn Write) -> io::Result<()> 
                 let values: Vec<String> = totals.iter().map(Cell::tsv).collect();
                 footer.push(format!("totals: {}", values.join(", ")));
             }
-            footer.extend(table.footer.iter().map(|item| escape_tsv(item)));
+            footer.extend(
+                table
+                    .footer
+                    .iter()
+                    .map(|item| escape_tsv(&redact_headers(item))),
+            );
             if !footer.is_empty() {
                 text.push_str(&format!("# {}\n", footer.join(" | ")));
             }
@@ -158,11 +167,11 @@ pub fn render(table: &Table, mode: Mode, out: &mut dyn Write) -> io::Result<()> 
         }
         Mode::Json | Mode::Raw => {
             let doc = JsonTable {
-                columns: &table.columns,
+                columns: table.columns.iter().map(|c| redact_headers(c)).collect(),
                 rows: table.rows.iter().map(|r| json_cells(r)).collect(),
                 totals: table.totals.as_deref().map(json_cells),
                 meta: JsonMeta {
-                    footer: &table.footer,
+                    footer: table.footer.iter().map(|f| redact_headers(f)).collect(),
                 },
             };
             serde_json::to_writer(&mut *out, &doc)?;
@@ -171,10 +180,12 @@ pub fn render(table: &Table, mode: Mode, out: &mut dyn Write) -> io::Result<()> 
     }
 }
 
-/// Pretty-prints an API body after the secrets filter.
+/// Pretty-prints an API body after the secrets filter; `Authorization:` header values are
+/// masked inside each string value.
 pub fn render_raw(v: &Value, out: &mut dyn Write) -> io::Result<()> {
     let mut filtered = v.clone();
     redact_secrets(&mut filtered);
+    redact_header_values(&mut filtered);
     serde_json::to_writer_pretty(&mut *out, &filtered)?;
     out.write_all(b"\n")
 }
@@ -304,6 +315,43 @@ mod tests {
         assert_eq!(Mode::from_flags(false, false), Mode::Tsv);
         assert_eq!(Mode::from_flags(true, false), Mode::Json);
         assert_eq!(Mode::from_flags(false, true), Mode::Raw);
+    }
+
+    #[test]
+    fn header_values_are_masked_per_cell() {
+        let t = Table {
+            columns: vec!["name".into(), "count".into()],
+            rows: vec![
+                vec![
+                    Cell::Str("Authorization: Bearer something".into()),
+                    Cell::Int(5),
+                ],
+                vec![Cell::Str("Second".into()), Cell::Int(7)],
+            ],
+            totals: None,
+            footer: vec!["rows 2".into()],
+        };
+        assert_eq!(
+            tsv(&t),
+            "name\tcount\nAuthorization: <redacted>\t5\nSecond\t7\n# rows 2\n"
+        );
+        let mut buf = Vec::new();
+        render(&t, Mode::Json, &mut buf).unwrap();
+        let doc: Value = serde_json::from_slice(&buf).unwrap();
+        assert_eq!(
+            doc["rows"],
+            json!([["Authorization: <redacted>", 5], ["Second", 7]])
+        );
+
+        let mut buf = Vec::new();
+        let body =
+            json!({"a":"x\nAuthorization: OAuth abc\ny","b":[{"c":"authorization:zz"}],"d":2});
+        render_raw(&body, &mut buf).unwrap();
+        let doc: Value = serde_json::from_slice(&buf).unwrap();
+        assert_eq!(
+            doc,
+            json!({"a":"x\nAuthorization: <redacted>\ny","b":[{"c":"authorization:<redacted>"}],"d":2})
+        );
     }
 
     #[test]

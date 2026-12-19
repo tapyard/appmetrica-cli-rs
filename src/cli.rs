@@ -36,8 +36,8 @@ pub struct Cli {
 
 impl Cli {
     /// Parses the command line; `-m`/`-d` lists are split on commas outside `{'…'}` fills.
-    pub fn parse_args() -> Cli {
-        let mut cli = Cli::parse();
+    pub fn try_parse_args() -> Result<Cli, clap::Error> {
+        let mut cli = Cli::try_parse()?;
         let query = match &mut cli.command {
             Command::Report(a) => Some(&mut a.query),
             Command::Series(a) => Some(&mut a.query),
@@ -48,7 +48,7 @@ impl Cli {
             q.metrics = split_ids(&q.metrics);
             q.dimensions = split_ids(&q.dimensions);
         }
-        cli
+        Ok(cli)
     }
 }
 
@@ -486,7 +486,8 @@ pub struct GetArgs {
 fn parse_param(s: &str) -> Result<(String, String), String> {
     match s.split_once('=') {
         Some((key, value)) if !key.is_empty() => Ok((key.to_string(), value.to_string())),
-        _ => Err(format!("expected KEY=VALUE, got `{s}`")),
+        // The value is not quoted: it may be a secret pasted in the wrong place.
+        _ => Err("expected KEY=VALUE".to_string()),
     }
 }
 

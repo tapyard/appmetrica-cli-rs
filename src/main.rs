@@ -35,7 +35,7 @@ use crate::config::Settings;
 use crate::error::AppError;
 use crate::output::{Cell, Mode, Table};
 use crate::push::PushCommand;
-use crate::redact::redact_token;
+use crate::redact::{redact_header_values, redact_headers, redact_text, scrub_tokens};
 use crate::report::Report;
 use crate::stream::StreamCommand;
 
@@ -43,13 +43,17 @@ use crate::stream::StreamCommand;
 /// exception is a Logs export to `-o -`: its bytes are data and stream straight to stdout.
 struct Ctx {
     out: Vec<u8>,
-    token: Option<String>,
+    /// Token values masked in everything printed. Known from the start (`known_secrets`), so
+    /// usage errors, which come before any token is resolved, are covered too.
+    secrets: Vec<String>,
 }
 
 impl Ctx {
     fn token(&mut self) -> Result<(String, TokenSource), AppError> {
         let (token, source) = auth::resolve_token()?;
-        self.token = Some(token.clone());
+        if !self.secrets.contains(&token) {
+            self.secrets.push(token.clone());
+        }
         Ok((token, source))
     }
 
@@ -59,18 +63,96 @@ impl Ctx {
     }
 }
 
+/// The token values this run could print by accident: `APPMETRICA_TOKEN` and the stored token.
+/// Best-effort: a missing, unreadable or malformed token file is not an error here, so offline
+/// commands and usage errors do not depend on it.
+fn known_secrets() -> Vec<String> {
+    let mut secrets: Vec<String> = Vec::new();
+    let mut add = |token: &str| {
+        let token = token.trim();
+        if !token.is_empty() && !secrets.iter().any(|s| s == token) {
+            secrets.push(token.to_string());
+        }
+    };
+    if let Some(token) = config::process_env("APPMETRICA_TOKEN") {
+        add(&token);
+    }
+    if let Ok(path) = auth::token_path_with(&config::process_env)
+        && let Ok(text) = std::fs::read_to_string(path)
+        && let Ok(stored) = serde_json::from_str::<auth::StoredToken>(&text)
+    {
+        add(&stored.access_token);
+    }
+    // The longest first, in case one token is a part of the other.
+    secrets.sort_by_key(|s| std::cmp::Reverse(s.len()));
+    secrets
+}
+
+/// The text of a clap error (or of `--help` / `--version`) without the value clap rejected: a
+/// token pasted as a stray argument is the likeliest one, and it need not be a token this
+/// machine knows. Flag names stay; the value after `=` in `--flag=value` does not.
+fn clap_text(e: &clap::Error) -> String {
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+    const HIDDEN: &str = "<hidden>";
+    let mut text = e.render().to_string();
+    for (kind, value) in e.context() {
+        let ContextValue::String(value) = value else {
+            continue;
+        };
+        let rejected = match kind {
+            ContextKind::InvalidValue | ContextKind::InvalidSubcommand => value.as_str(),
+            ContextKind::InvalidArg if e.kind() == ErrorKind::UnknownArgument => {
+                match value.split_once('=') {
+                    Some((flag, rest)) if flag.starts_with('-') => rest,
+                    _ if value.starts_with('-') => continue,
+                    _ => value.as_str(),
+                }
+            }
+            _ => continue,
+        };
+        // The forms clap and the value parsers print it in; a long value anywhere.
+        text = text
+            .replace(&format!("'{rejected}'"), &format!("'{HIDDEN}'"))
+            .replace(&format!("`{rejected}`"), &format!("`{HIDDEN}`"));
+        if rejected.len() >= 8 {
+            text = text.replace(rejected, HIDDEN);
+        }
+    }
+    text
+}
+
+/// Prints a clap error, or `--help` / `--version`, through the same scrub as every other
+/// output and returns clap's exit code: 2 for an error, 0 for help and version.
+fn clap_exit(e: &clap::Error, secrets: &[String]) -> ExitCode {
+    let text = redact_text(&clap_text(e), secrets);
+    if e.use_stderr() {
+        let _ = io::stderr().lock().write_all(text.as_bytes());
+    } else {
+        // A closed pipe (`--help | head`) is a normal end.
+        let mut stdout = io::stdout().lock();
+        let _ = stdout
+            .write_all(text.as_bytes())
+            .and_then(|()| stdout.flush());
+    }
+    ExitCode::from(e.exit_code() as u8)
+}
+
 fn main() -> ExitCode {
-    let cli = Cli::parse_args();
+    let secrets = known_secrets();
+    let cli = match Cli::try_parse_args() {
+        Ok(cli) => cli,
+        Err(e) => return clap_exit(&e, &secrets),
+    };
     let mut ctx = Ctx {
         out: Vec::new(),
-        token: None,
+        secrets,
     };
     let result = run(cli, &mut ctx);
-    let token = ctx.token.as_deref().unwrap_or("");
 
+    // Only the tokens here: header values were masked string by string before serialization.
     let written = io::stdout()
         .lock()
-        .write_all(redact_token(&String::from_utf8_lossy(&ctx.out), token).as_bytes())
+        .write_all(scrub_tokens(&String::from_utf8_lossy(&ctx.out), &ctx.secrets).as_bytes())
         .and_then(|()| io::stdout().lock().flush());
     let result = result.and_then(|()| match written {
         // A closed pipe (`| head`) is a normal end for a CLI.
@@ -79,7 +161,7 @@ fn main() -> ExitCode {
     });
     match result {
         Err(e) => {
-            eprintln_safe!("{}", redact_token(&e.to_string(), token));
+            eprintln_safe!("{}", redact_text(&e.to_string(), &ctx.secrets));
             ExitCode::from(e.kind.exit_code() as u8)
         }
         Ok(()) => ExitCode::SUCCESS,
@@ -120,9 +202,7 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
                     .with_hint("appmetrica-cli-rs app categories"));
                 }
                 let body = fetch(ctx, &cli.global, mgmt::CATEGORIES_PATH, &[])?;
-                emit(ctx, &cli.global, &body, |b| {
-                    Ok(mgmt::generic_table(b, None))
-                })
+                emit_list(ctx, &cli.global, &body, None)
             }
             None => {
                 let settings = settings(&cli.global)?;
@@ -138,9 +218,7 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
         },
         Command::Partners => {
             let body = fetch(ctx, &cli.global, mgmt::PARTNERS_PATH, &[])?;
-            emit(ctx, &cli.global, &body, |b| {
-                Ok(mgmt::generic_table(b, None))
-            })
+            emit_list(ctx, &cli.global, &body, None)
         }
         Command::EventsList(args) => {
             let settings = settings(&cli.global)?;
@@ -149,9 +227,7 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
                 mgmt::EVENTS_PATH,
                 &[("appId", id.to_string()), ("limit", args.limit.to_string())],
             )?;
-            emit(ctx, &cli.global, &body, |b| {
-                Ok(mgmt::generic_table(b, Some("add --limit")))
-            })
+            emit_list(ctx, &cli.global, &body, Some("add --limit"))
         }
         Command::Certs => {
             let settings = settings(&cli.global)?;
@@ -159,9 +235,7 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
             let body = ctx
                 .client(&settings)?
                 .get_json(&mgmt::certs_path(id), &[])?;
-            emit(ctx, &cli.global, &body, |b| {
-                Ok(mgmt::generic_table(b, None))
-            })
+            emit_list(ctx, &cli.global, &body, None)
         }
         Command::Report(args) => reporting(
             ctx,
@@ -244,7 +318,7 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
         Command::Push { command } => {
             let settings = settings(&cli.global)?;
             let host = config::push_host()?;
-            let (body, table): (_, stream::BuildTable) = match command {
+            match command {
                 PushCommand::Groups => {
                     let app = require_app(None, &settings)?;
                     let body = ctx
@@ -252,7 +326,7 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
                         .with_base(&host)
                         .get_json(push::GROUPS_PATH, &[("app_id", app.to_string())])
                         .map_err(|e| push::read_error(e, "no such app on the Push API"))?;
-                    (body, |b| Ok(mgmt::generic_table(b, None)))
+                    emit_list(ctx, &cli.global, &body, None)
                 }
                 PushCommand::Status { transfer_id } => {
                     let body = ctx
@@ -260,10 +334,9 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
                         .with_base(&host)
                         .get_json(&push::status_path(transfer_id), &[])
                         .map_err(|e| push::read_error(e, "no dispatch with this transfer id"))?;
-                    (body, push::status_table)
+                    emit(ctx, &cli.global, &body, push::status_table)
                 }
-            };
-            emit(ctx, &cli.global, &body, table)
+            }
         }
         Command::Logs(args) => match args.command {
             Some(LogsCommand::Status) => {
@@ -276,9 +349,7 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
                 let body = ctx
                     .client(&settings)?
                     .get_json(logs::QUEUE_PATH, &[("application_id", id.to_string())])?;
-                emit(ctx, &cli.global, &body, |b| {
-                    Ok(mgmt::generic_table(b, None))
-                })
+                emit_list(ctx, &cli.global, &body, None)
             }
             None => logs_export(ctx, &cli.global, args),
         },
@@ -291,22 +362,23 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
             let settings = settings(&cli.global)?;
             let app = require_app(None, &settings)?;
             let client = ctx.client(&settings)?;
+            let mut out = Vec::new();
             crashes::run(
                 &client,
                 app,
                 &args,
                 cli.global.json,
                 !cli.global.quiet,
-                &mut ctx.out,
-            )
+                &mut out,
+            )?;
+            ctx.out.extend(scrub_crashes(out, cli.global.json));
+            Ok(())
         }
         Command::Get(args) => {
             if !args.path.starts_with('/') {
-                return Err(AppError::usage(format!(
-                    "path must start with `/`, got `{}`",
-                    args.path
-                ))
-                .with_hint("appmetrica-cli-rs get /management/v1/applications"));
+                // The path is not quoted: nothing typed before the token is known is echoed.
+                return Err(AppError::usage("path must start with `/`")
+                    .with_hint("appmetrica-cli-rs get /management/v1/applications"));
             }
             let client = ctx.client(&settings(&cli.global)?)?;
             let query: Vec<(&str, String)> = args
@@ -358,16 +430,81 @@ fn emit(
     raw: &serde_json::Value,
     table: impl FnOnce(&serde_json::Value) -> Result<Table, AppError>,
 ) -> Result<(), AppError> {
+    let table = table(raw)?;
+    emit_report(
+        ctx,
+        global,
+        raw,
+        Report {
+            table,
+            warnings: vec![],
+        },
+    )
+}
+
+/// `emit` for a generic list.
+fn emit_list(
+    ctx: &mut Ctx,
+    global: &Global,
+    raw: &serde_json::Value,
+    more: Option<&str>,
+) -> Result<(), AppError> {
+    emit_report(
+        ctx,
+        global,
+        raw,
+        Report {
+            table: mgmt::generic_table(raw, more),
+            warnings: vec![],
+        },
+    )
+}
+
+/// The body with `--raw`, else the table as TSV or JSON. `-q` drops the totals and the footer
+/// except the report's warnings (sampling, truncation), also in the JSON `meta.footer`.
+fn emit_report(
+    ctx: &mut Ctx,
+    global: &Global,
+    raw: &serde_json::Value,
+    report: Report,
+) -> Result<(), AppError> {
     let mode = Mode::from_flags(global.json, global.raw);
-    let mut table = table(raw)?;
+    let Report {
+        mut table,
+        warnings,
+    } = report;
     if mode == Mode::Raw {
         return output::render_raw(raw, &mut ctx.out).map_err(write_error);
     }
     if global.quiet {
         table.totals = None;
-        table.footer.clear();
+        table.footer = warnings;
     }
     output::render(&table, mode, &mut ctx.out).map_err(write_error)
+}
+
+/// `crashes` renders its own output. Its group table went through `render`; here the header
+/// values are masked in every string of the JSON form, and in the free-form sample text that
+/// follows the table in the text form (line by line, which would cut a table row).
+fn scrub_crashes(out: Vec<u8>, json: bool) -> Vec<u8> {
+    if json {
+        let Ok(mut doc) = serde_json::from_slice::<serde_json::Value>(&out) else {
+            return out;
+        };
+        redact_header_values(&mut doc);
+        let Ok(mut scrubbed) = serde_json::to_vec(&doc) else {
+            return out;
+        };
+        scrubbed.push(b'\n');
+        return scrubbed;
+    }
+    let text = String::from_utf8_lossy(&out);
+    match text.find("\n\n── ") {
+        Some(samples) => {
+            format!("{}{}", &text[..samples], redact_headers(&text[samples..])).into_bytes()
+        }
+        None => out,
+    }
 }
 
 /// `report`, `series`, `drill`: one request, then the table as TSV/JSON or the body with `--raw`.
@@ -385,26 +522,14 @@ fn reporting(
     let app = require_app(None, &settings)?;
     let client = ctx.client(&settings)?;
     // The token is resolved (warnings are redacted with it) and nothing is sent yet.
-    let token = ctx.token.as_deref().unwrap_or("");
-    for warning in unknown_id_warnings(args, page, token) {
+    for warning in unknown_id_warnings(args, page, &ctx.secrets) {
         eprintln_safe!("{warning}");
     }
     let mut query = report::query(app, args, page);
     query.extend(extra);
     let body = client.get_reporting_json(path, &query)?;
-    let mode = Mode::from_flags(global.json, global.raw);
-    let Report {
-        mut table,
-        warnings,
-    } = build(&body)?;
-    if mode == Mode::Raw {
-        return output::render_raw(&body, &mut ctx.out).map_err(write_error);
-    }
-    if global.quiet {
-        table.totals = None;
-        table.footer = warnings;
-    }
-    output::render(&table, mode, &mut ctx.out).map_err(write_error)
+    let report = build(&body)?;
+    emit_report(ctx, global, &body, report)
 }
 
 /// One warning per distinct id of the request that the catalog does not know. They print even
@@ -412,15 +537,13 @@ fn reporting(
 /// argument text before lists are split, the sort sign is stripped or the filter is scanned, so
 /// a secret pasted into an id is never cut into printable pieces; the finished line is redacted
 /// again and its control characters escaped. The request itself sends the arguments unchanged.
-fn unknown_id_warnings(args: &QueryArgs, page: Option<&PageArgs>, token: &str) -> Vec<String> {
-    // Only the literal token: the `Authorization:` scrubber would eat filter text.
-    let mask = |s: &str| {
-        if token.is_empty() {
-            s.to_string()
-        } else {
-            s.replace(token, "<redacted>")
-        }
-    };
+fn unknown_id_warnings(
+    args: &QueryArgs,
+    page: Option<&PageArgs>,
+    secrets: &[String],
+) -> Vec<String> {
+    // Only the literal tokens: the `Authorization:` scrubber would eat filter text.
+    let mask = |s: &str| scrub_tokens(s, secrets);
     // The parsed lists re-joined are the original arguments (split again after masking).
     let metrics = cli::split_ids(&[mask(&args.metrics.join(","))]);
     let dimensions = cli::split_ids(&[mask(&args.dimensions.join(","))]);
@@ -434,7 +557,7 @@ fn unknown_id_warnings(args: &QueryArgs, page: Option<&PageArgs>, token: &str) -
                 Some(near) => format!("warning: {id} is not in the catalog; nearest: {near}"),
                 None => format!("warning: {id} is not in the catalog"),
             };
-            printable(&redact_token(&line, token), &[])
+            printable(&redact_text(&line, secrets), &[])
         })
         .collect()
 }
@@ -445,8 +568,12 @@ fn logs_export(ctx: &mut Ctx, global: &Global, args: LogsArgs) -> Result<(), App
         return Err(AppError::usage("name a Logs table, or queue or status")
             .with_hint(format!("tables: {}", catalog::logs_tables().join(", "))));
     };
-    // Checked again by the engine; here so a wrong name fails before the token is needed.
-    logs::check_table(&table)?;
+    // Checked again by the engine; here so a wrong name fails before the token is needed, and
+    // without quoting it: nothing typed before the token is known is echoed.
+    if catalog::logs_fields(&table).is_empty() {
+        return Err(AppError::usage("unknown Logs table")
+            .with_hint(format!("tables: {}", catalog::logs_tables().join(", "))));
+    }
     if global.json || global.raw {
         return Err(
             AppError::usage("--json and --raw do not apply to Logs exports")
@@ -621,7 +748,7 @@ fn auth_status(global: &Global, ctx: &mut Ctx) -> Result<(), AppError> {
     {
         eprintln_safe!("{warning}");
     }
-    Client::new(&settings, token).get_json("/management/v1/applications", &[])?;
+    Client::new(&settings, token).get_json(mgmt::APPS_PATH, &[])?;
     print(ctx, "access: ok\n")
 }
 

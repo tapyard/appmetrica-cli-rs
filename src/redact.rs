@@ -50,9 +50,10 @@ pub fn redact_secrets(v: &mut Value) {
 /// In URL-like text, replaces the value of every secret-looking query pair, e.g.
 /// `?token=abc&b=2` → `?token=<redacted>&b=2`. A pair starts right after `?` or `&` (text before
 /// the first of them, such as a URL path, is never a pair), its name is non-empty and made of
-/// `[A-Za-z0-9_.-[]]`, and its value ends at the next `&`, `#` or the end of the string.
+/// `[A-Za-z0-9_.-[]%]`, and its value ends at the next `&`, `#` or the end of the string. The
+/// name is percent-decoded for the check (`api%5Fkey`, `%74oken`) and printed as it was written.
 fn redact_query_secrets(s: &str) -> String {
-    let is_name_char = |c: char| c.is_ascii_alphanumeric() || "_.-[]".contains(c);
+    let is_name_char = |c: char| c.is_ascii_alphanumeric() || "_.-[]%".contains(c);
     let mut out = String::with_capacity(s.len());
     let mut pos = 0;
     while let Some(found) = s[pos..].find(['?', '&']) {
@@ -62,7 +63,8 @@ fn redact_query_secrets(s: &str) -> String {
         let rest = &s[name_start..];
         let name_len = rest.find(|c| !is_name_char(c)).unwrap_or(rest.len());
         let name = &rest[..name_len];
-        if name_len > 0 && rest[name_len..].starts_with('=') && is_secret_key(name) {
+        if name_len > 0 && rest[name_len..].starts_with('=') && is_secret_key(&percent_decode(name))
+        {
             let value_start = name_start + name_len + 1;
             let value_end = s[value_start..]
                 .find(['&', '#'])
@@ -79,13 +81,43 @@ fn redact_query_secrets(s: &str) -> String {
     out
 }
 
-/// Removes the token value and every `Authorization:` header value (to end of line) from `s`.
-pub fn redact_token(s: &str, token: &str) -> String {
-    let s = if token.is_empty() {
-        s.to_string()
-    } else {
-        s.replace(token, REDACTED)
-    };
+/// `name` (ASCII) with each `%XX` escape decoded once; a malformed escape stays as written.
+fn percent_decode(name: &str) -> String {
+    let bytes = name.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = bytes
+            .get(i + 1..i + 3)
+            .and_then(|h| std::str::from_utf8(h).ok());
+        match hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            Some(byte) if bytes[i] == b'%' => {
+                out.push(byte);
+                i += 3;
+            }
+            _ => {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Replaces every token of `tokens` in `s`. It touches nothing else, so serialized JSON and TSV
+/// keep their structure.
+pub fn scrub_tokens(s: &str, tokens: &[String]) -> String {
+    let mut out = s.to_string();
+    for token in tokens.iter().filter(|t| !t.is_empty()) {
+        out = out.replace(token.as_str(), REDACTED);
+    }
+    out
+}
+
+/// Removes every `Authorization:` header value, to the end of its line. For one string (a cell,
+/// a JSON string value) or free-form text; on serialized JSON or TSV it would cut the line's
+/// closing quote or later columns, so those are scrubbed string by string before serialization.
+pub fn redact_headers(s: &str) -> String {
     // ASCII lowercasing keeps byte offsets identical to `s`.
     let lower = s.to_ascii_lowercase();
     let mut out = String::with_capacity(s.len());
@@ -102,6 +134,26 @@ pub fn redact_token(s: &str, token: &str) -> String {
     }
     out.push_str(&s[pos..]);
     out
+}
+
+/// `redact_headers` on every string value of `v`, at any depth.
+pub fn redact_header_values(v: &mut Value) {
+    match v {
+        Value::String(s) if s.to_ascii_lowercase().contains(AUTH_HEADER) => *s = redact_headers(s),
+        Value::Array(items) => items.iter_mut().for_each(redact_header_values),
+        Value::Object(map) => map.values_mut().for_each(redact_header_values),
+        _ => {}
+    }
+}
+
+/// Free-form text (errors, warnings, summaries) without the tokens and header values.
+pub fn redact_text(s: &str, tokens: &[String]) -> String {
+    redact_headers(&scrub_tokens(s, tokens))
+}
+
+/// `redact_text` for one token.
+pub fn redact_token(s: &str, token: &str) -> String {
+    redact_text(s, &[token.to_string()])
 }
 
 /// Keeps only the known, harmless fields of a management app object; non-objects pass through.
@@ -205,6 +257,58 @@ mod tests {
             redact_secrets(&mut v);
             assert_eq!(v, json!(expected), "{input}");
         }
+    }
+
+    #[test]
+    fn secrets_filter_decodes_query_names() {
+        for (input, expected) in [
+            (
+                "https://demo.invalid/path?api%5Fkey=synthetic&x=2",
+                "https://demo.invalid/path?api%5Fkey=<redacted>&x=2",
+            ),
+            (
+                "https://demo.invalid/?a=1&%74oken=synthetic#f",
+                "https://demo.invalid/?a=1&%74oken=<redacted>#f",
+            ),
+            (
+                "?API%5fKEY=a&pass%77ord=b",
+                "?API%5fKEY=<redacted>&pass%77ord=<redacted>",
+            ),
+            // Decoded once, as a server would; malformed escapes are plain text.
+            ("?%2574oken=a", "?%2574oken=a"),
+            ("?tok%en=a&x%=1&%zz=2", "?tok%en=a&x%=1&%zz=2"),
+            ("?name%5Fx=a", "?name%5Fx=a"),
+        ] {
+            let mut v = json!(input);
+            redact_secrets(&mut v);
+            assert_eq!(v, json!(expected), "{input}");
+        }
+    }
+
+    #[test]
+    fn scrub_tokens_replaces_each_and_nothing_else() {
+        let tokens = ["abc123".to_string(), String::new(), "zz9".to_string()];
+        assert_eq!(
+            scrub_tokens("{\"a\":\"abc123\",\"b\":\"Authorization: zz9\"}", &tokens),
+            "{\"a\":\"<redacted>\",\"b\":\"Authorization: <redacted>\"}"
+        );
+        assert_eq!(
+            scrub_tokens("Authorization: other", &tokens),
+            "Authorization: other"
+        );
+        assert_eq!(scrub_tokens("plain", &[]), "plain");
+    }
+
+    #[test]
+    fn header_values_are_scrubbed_inside_strings_only() {
+        let mut v = json!({"events":[{"name":"Authorization: Bearer something"},{"name":"Second"}],
+            "note":"a\nauthorization: x y\nb","n":1});
+        redact_header_values(&mut v);
+        assert_eq!(
+            v,
+            json!({"events":[{"name":"Authorization: <redacted>"},{"name":"Second"}],
+                "note":"a\nauthorization: <redacted>\nb","n":1})
+        );
     }
 
     #[test]
