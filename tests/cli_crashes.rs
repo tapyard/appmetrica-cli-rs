@@ -4,6 +4,7 @@ use std::fs;
 use std::process::Output;
 
 use serde_json::{Value, json};
+use support::fake::Recorded;
 use support::r#gen;
 use support::{Fake, Reply, cli, text};
 use tempfile::TempDir;
@@ -63,6 +64,22 @@ fn crashes(fake: &Fake, home: &TempDir, tmp: &TempDir, args: &[&str]) -> Output 
         .unwrap()
 }
 
+fn param<'a>(r: &'a Recorded, key: &str) -> Option<&'a str> {
+    r.query
+        .iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v.as_str())
+}
+
+/// Export query keys that are field filters (not the engine's own parameters).
+fn wheres(r: &Recorded) -> Vec<&str> {
+    r.query
+        .iter()
+        .map(|(k, _)| k.as_str())
+        .filter(|k| !["application_id", "date_since", "date_until", "fields"].contains(k))
+        .collect()
+}
+
 fn setup() -> (TempDir, TempDir) {
     (TempDir::new().unwrap(), TempDir::new().unwrap())
 }
@@ -90,9 +107,9 @@ fn crashes_joins_by_group_id() {
         headers(&stdout),
         [
             "── Feature1 crash · android 2.5.0 (250) · 2026-11-27 10:03:00",
-            "── Feature1 crash · iOS 2.4.0 (240) · 2026-11-26 10:02:00",
+            "── Feature1 crash · ios 2.4.0 (240) · 2026-11-26 10:02:00",
             "── Feature0 crash · android 2.5.0 (250) · 2026-11-27 10:03:00",
-            "── Feature0 crash · iOS 2.4.0 (240) · 2026-11-26 10:02:00",
+            "── Feature0 crash · ios 2.4.0 (240) · 2026-11-26 10:02:00",
         ]
     );
     assert!(!stdout.contains("Feature2"));
@@ -189,16 +206,16 @@ fn match_filters_locally() {
         headers(&stdout),
         [
             "── Feature0 crash · no sample in export",
-            "── Feature1 crash · iOS 2.4.0 (240) · 2026-11-26 10:02:00",
-            "── Feature1 crash · iOS 2.4.0 (240) · 2026-11-24 10:00:00",
+            "── Feature1 crash · ios 2.4.0 (240) · 2026-11-26 10:02:00",
+            "── Feature1 crash · ios 2.4.0 (240) · 2026-11-24 10:00:00",
         ]
     );
     let reqs = fake.requests();
     let filters = reqs[0].query.iter().find(|(k, _)| k == "filters").unwrap();
     assert_eq!(filters.1, "ym:cr:operatingSystemInfo=='ios'");
     // One server-side Logs filter; the match stays local.
-    let tail: Vec<_> = reqs[1].query.iter().skip(4).collect();
-    assert_eq!(tail, [&("os_name".to_string(), "IOS".to_string())]);
+    assert_eq!(param(&reqs[1], "os_name"), Some("ios"));
+    assert_eq!(wheres(&reqs[1]), ["os_name"]);
 }
 
 #[test]
@@ -284,7 +301,7 @@ fn json_shape() {
     );
     assert_eq!(
         v["groups"]["rows"][0],
-        json!([id, "Feature0 crash", 5.0, 2.0, 2])
+        json!([id, "Feature0 crash", 5, 2, 2])
     );
     assert_eq!(v["groups"]["rows"][1][4], json!(0));
     let samples = v["samples"].as_array().unwrap();
@@ -324,4 +341,168 @@ fn raw_rejected_and_help_examples() {
     );
     assert!(help.contains("Examples:\n  appmetrica-cli-rs crashes --app 1234567"));
     assert!(help.contains("[default: 7daysAgo]") && help.contains("[default: yesterday]"));
+}
+
+#[test]
+fn local_version_and_build_filters() {
+    let (home, tmp) = setup();
+    let fake = Fake::start(vec![
+        report_of(&[group(0, 5)]),
+        export(r#gen::crashes_csv(8, 1, 4, 3)),
+        report_of(&[group(0, 5)]),
+        export(r#gen::crashes_csv(8, 1, 4, 3)),
+    ]);
+    // The server filter is the build; the version and os are checked locally.
+    let out = crashes(
+        &fake,
+        &home,
+        &tmp,
+        &[
+            "--build",
+            "250",
+            "--version",
+            "2.5.0",
+            "--os",
+            "Android",
+            "--limit",
+            "9",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    let stdout = text(&out.stdout);
+    assert_eq!(
+        headers(&stdout),
+        [
+            "── Feature0 crash · android 2.5.0 (250) · 2026-11-27 10:03:00",
+            "── Feature0 crash · android 2.5.0 (250) · 2026-11-25 10:01:00",
+        ]
+    );
+    // The fake ignores the server filter: a local version that no row has keeps nothing.
+    let out = crashes(
+        &fake,
+        &home,
+        &tmp,
+        &["--build", "240", "--version", "9.9.9"],
+    );
+    assert_eq!(out.status.code(), Some(0));
+    assert!(text(&out.stdout).ends_with("── Feature0 crash · no sample in export\n"));
+    let reqs = fake.requests();
+    assert_eq!(param(&reqs[1], "app_build_number"), Some("250"));
+    assert_eq!(wheres(&reqs[1]), ["app_build_number"]);
+    assert_eq!(wheres(&reqs[3]), ["app_build_number"]);
+    let filters = param(&reqs[0], "filters").unwrap();
+    assert_eq!(
+        filters,
+        "ym:cr:operatingSystemInfo=='android' AND ym:cr:appVersion=='2.5.0' AND ym:cr:buildNumber=='250'"
+    );
+}
+
+#[test]
+fn relative_dates_resolve_once_and_202_hint() {
+    let (home, tmp) = setup();
+    let mut app = r#gen::app(1);
+    app["application"]["time_zone_offset"] = json!(10_800);
+    let fake = Fake::start(vec![
+        Reply::json(200, &app),
+        report_of(&[group(0, 5)]),
+        Reply::text(202, "Wait for result"),
+        Reply::json(200, &app),
+        report_of(&[group(0, 5)]),
+        Reply::text(202, "Wait for result"),
+    ]);
+    let run = |extra: &[&str]| {
+        cli(&fake.url(), &home)
+            .env("APPMETRICA_TEST_FAST_POLL", "1")
+            .env("APPMETRICA_TEST_NOW", "2026-12-19T22:37:15Z")
+            .env("TMPDIR", tmp.path())
+            .args(["crashes", "--app", APP, "--wait", "0"])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    // Defaults 7daysAgo..yesterday; at +03:00 it is already 2026-12-20 for the app.
+    let out = run(&[]);
+    assert_eq!(out.status.code(), Some(6));
+    assert!(out.stdout.is_empty());
+    assert!(text(&out.stderr).ends_with("hint: still preparing — run the same command again\n"));
+    let out = run(&["--fresh"]);
+    assert!(
+        text(&out.stderr)
+            .ends_with("hint: still preparing — run the same command again without --fresh\n")
+    );
+    let reqs = fake.requests();
+    assert_eq!(reqs.len(), 6);
+    assert_eq!(reqs[0].path, "/management/v1/application/1234567");
+    assert_eq!(param(&reqs[1], "date1"), Some("2026-12-13"));
+    assert_eq!(param(&reqs[1], "date2"), Some("2026-12-19"));
+    assert_eq!(param(&reqs[2], "date_since"), Some("2026-12-13 00:00:00"));
+    assert_eq!(param(&reqs[2], "date_until"), Some("2026-12-19 23:59:59"));
+    assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn bad_dates_limit_and_missing_columns() {
+    let (home, tmp) = setup();
+    let fake = Fake::start(vec![
+        report_of(&[group(0, 5)]),
+        export(b"crash_group_id,crash_name,os_name\n5550000,x,ios\n".to_vec()),
+    ]);
+    for args in [
+        &["--to", "now"][..],
+        &["--from", "2026-11-24 10:00:00"],
+        &["--limit", "0"],
+        &["--from", "2026-12-01", "--to", "2026-11-30"],
+    ] {
+        let out = cli(&fake.url(), &home)
+            .args(["crashes", "--app", APP])
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            text(&out.stderr)
+        );
+    }
+    assert!(fake.requests().is_empty());
+    let out = crashes(&fake, &home, &tmp, &[]);
+    assert_eq!(out.status.code(), Some(7));
+    assert!(out.stdout.is_empty());
+    assert!(text(&out.stderr).contains("the crashes export has no `crash` column"));
+}
+
+#[test]
+fn sample_header_stays_one_line() {
+    let (home, tmp) = setup();
+    let mut csv = csv::Writer::from_writer(Vec::new());
+    csv.write_record([
+        "crash_group_id",
+        "crash_name",
+        "crash",
+        "os_name",
+        "app_version_name",
+        "app_build_number",
+        "crash_datetime",
+    ])
+    .unwrap();
+    csv.write_record([
+        "5550000",
+        "n",
+        "Boom\n\tat a.B(B.java:1)",
+        "ios\n2",
+        "2.4.0\u{1b}[31m",
+        "240",
+        "2026-11-24 10:00:00",
+    ])
+    .unwrap();
+    let fake = Fake::start(vec![
+        report_of(&[group(0, 5)]),
+        export(csv.into_inner().unwrap()),
+    ]);
+    let out = crashes(&fake, &home, &tmp, &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(text(&out.stdout).ends_with(
+        "\n── Feature0 crash · ios\\n2 2.4.0\\u{1b}[31m (240) · 2026-11-24 10:00:00\nBoom\n\tat a.B(B.java:1)\n"
+    ), "{}", text(&out.stdout));
 }
