@@ -63,26 +63,19 @@ impl Ctx {
     }
 }
 
-/// The token values this run could print by accident: `APPMETRICA_TOKEN` and the stored token.
-/// Best-effort: a missing, unreadable or malformed token file is not an error here, so offline
-/// commands and usage errors do not depend on it.
-fn known_secrets() -> Vec<String> {
-    let mut secrets: Vec<String> = Vec::new();
-    let mut add = |token: &str| {
-        let token = token.trim();
-        if !token.is_empty() && !secrets.iter().any(|s| s == token) {
-            secrets.push(token.to_string());
-        }
-    };
-    if let Some(token) = config::process_env("APPMETRICA_TOKEN") {
-        add(&token);
-    }
-    if let Ok(path) = auth::token_path_with(&config::process_env)
-        && let Ok(text) = std::fs::read_to_string(path)
-        && let Ok(stored) = serde_json::from_str::<auth::StoredToken>(&text)
-    {
-        add(&stored.access_token);
-    }
+/// The token values this run could print by accident: `APPMETRICA_TOKEN` and the stored token,
+/// whichever of them the command uses. Best-effort: a value that is not a valid token is
+/// skipped (it is never sent either), and a missing, unreadable or malformed token file is not
+/// an error here, so offline commands and usage errors do not depend on it.
+fn load_secrets() -> Vec<String> {
+    let env_token = config::process_env("APPMETRICA_TOKEN")
+        .map(|t| t.trim().to_string())
+        .filter(|t| auth::valid_token(t));
+    let mut secrets: Vec<String> = env_token
+        .into_iter()
+        .chain(auth::stored_token_for_scrub(&config::process_env))
+        .collect();
+    secrets.dedup();
     // The longest first, in case one token is a part of the other.
     secrets.sort_by_key(|s| std::cmp::Reverse(s.len()));
     secrets
@@ -138,7 +131,9 @@ fn clap_exit(e: &clap::Error, secrets: &[String]) -> ExitCode {
 }
 
 fn main() -> ExitCode {
-    let secrets = known_secrets();
+    let secrets = load_secrets();
+    // The same set for every scrub: `Client::redact` and the API error text read it too.
+    redact::set_known_secrets(secrets.clone());
     let cli = match Cli::try_parse_args() {
         Ok(cli) => cli,
         Err(e) => return clap_exit(&e, &secrets),

@@ -11,6 +11,9 @@ pub enum Cell {
     Num(f64),
     Int(i64),
     Null,
+    /// A nested array or object, printed as compact JSON. Kept as a value so that masking
+    /// works on its strings and keys, before it becomes one line of text.
+    Json(Value),
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -49,7 +52,7 @@ fn as_whole(v: f64) -> Option<i64> {
 
 impl Cell {
     /// A JSON value as a cell: integers stay exact (beyond `i64` as their decimal text), nested
-    /// arrays and objects become compact JSON.
+    /// arrays and objects are printed as compact JSON.
     pub fn from_json(v: &Value) -> Cell {
         match v {
             Value::Null => Cell::Null,
@@ -62,7 +65,7 @@ impl Cell {
                     .map_or_else(|| Cell::Str(n.to_string()), Cell::Num),
             },
             Value::String(s) => Cell::Str(s.clone()),
-            nested => Cell::Str(nested.to_string()),
+            nested => Cell::Json(nested.clone()),
         }
     }
 
@@ -74,6 +77,7 @@ impl Cell {
             // Rust's f64 Display never uses exponent notation; whole values print without `.0`.
             Cell::Num(v) => as_whole(*v).map_or_else(|| v.to_string(), |i| i.to_string()),
             Cell::Null => String::new(),
+            Cell::Json(v) => escape_tsv(&compact_masked(v)),
         }
     }
 
@@ -87,8 +91,17 @@ impl Cell {
                 None => serde_json::Number::from_f64(*v).map_or(Value::Null, Value::Number),
             },
             Cell::Null => Value::Null,
+            Cell::Json(v) => Value::String(compact_masked(v)),
         }
     }
+}
+
+/// `v` as compact JSON, its strings and keys masked first: masking the finished line would cut
+/// it at the first header value.
+fn compact_masked(v: &Value) -> String {
+    let mut masked = v.clone();
+    redact_header_values(&mut masked);
+    masked.to_string()
 }
 
 /// Backslash is escaped too, so `\t` in the output always means an escaped tab.
@@ -303,7 +316,7 @@ mod tests {
             (json!(u64::MAX), Cell::Str("18446744073709551615".into())),
             (json!(1.5), Cell::Num(1.5)),
             (json!("x"), Cell::Str("x".into())),
-            (json!({"a":[1]}), Cell::Str("{\"a\":[1]}".into())),
+            (json!({"a":[1]}), Cell::Json(json!({"a":[1]}))),
         ];
         for (value, cell) in cases {
             assert_eq!(Cell::from_json(&value), cell, "{value}");
@@ -342,6 +355,21 @@ mod tests {
             doc["rows"],
             json!([["Authorization: <redacted>", 5], ["Second", 7]])
         );
+
+        // A nested cell keeps what follows the masked value.
+        let nested = Table {
+            columns: vec!["meta".into()],
+            rows: vec![vec![Cell::from_json(
+                &json!({"note":"Authorization: Bearer synthetic","count":3}),
+            )]],
+            ..Table::default()
+        };
+        let compact = r#"{"note":"Authorization: <redacted>","count":3}"#;
+        assert_eq!(tsv(&nested), format!("meta\n{compact}\n"));
+        let mut buf = Vec::new();
+        render(&nested, Mode::Json, &mut buf).unwrap();
+        let doc: Value = serde_json::from_slice(&buf).unwrap();
+        assert_eq!(doc["rows"], json!([[compact]]));
 
         let mut buf = Vec::new();
         let body =

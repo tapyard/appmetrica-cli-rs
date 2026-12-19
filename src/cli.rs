@@ -334,7 +334,7 @@ pub struct GuideArgs {
 
 #[derive(Subcommand)]
 pub enum AuthCommand {
-    /// Store a token read from one line of stdin
+    /// Store a token read from one line of stdin (8+ characters from A-Z a-z 0-9 . _ ~ + / = -)
     #[command(after_help = "\
 Examples:
   appmetrica-cli-rs auth set < token.txt

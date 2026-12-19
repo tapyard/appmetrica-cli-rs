@@ -27,9 +27,58 @@ pub fn token_path_with(env: Env) -> Result<PathBuf, AppError> {
     Ok(config_dir_with(env)?.join("token.json"))
 }
 
-/// An OAuth token is printable ASCII without spaces; anything else would break the header.
-fn valid_token(token: &str) -> bool {
-    token.chars().all(|c| c.is_ascii_graphic())
+/// What a token must look like, for hints. Never printed next to a rejected value.
+const TOKEN_SHAPE: &str =
+    "a token is 8 or more characters from A-Z a-z 0-9 . _ ~ + / = - and not a plain number";
+
+/// The token file is small; a larger one is not a token file.
+const TOKEN_FILE_LIMIT: u64 = 64 * 1024;
+
+/// OAuth tokens are URL-safe text. The shape is also what keeps masking sound: such a token is
+/// written verbatim inside JSON strings and TSV cells (no escaping hides it from a literal
+/// replace), and it cannot match JSON syntax: no quote, backslash, space or control character,
+/// longer than `null`/`true`/`false`, and not made of number characters only.
+pub fn valid_token(token: &str) -> bool {
+    token.len() >= 8
+        && token
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._~+/=-".contains(c))
+        && !token
+            .chars()
+            .all(|c| c.is_ascii_digit() || ".eE+-".contains(c))
+}
+
+/// The stored token for masking output, if a usable one is there. Best-effort: anything else
+/// (no config directory, no file, not a regular file, too large, not JSON, a malformed token)
+/// is `None`, never an error and never a wait.
+pub fn stored_token_for_scrub(env: Env) -> Option<String> {
+    let path = token_path_with(env).ok()?;
+    let text = read_token_file(&path).ok()??;
+    let stored: StoredToken = serde_json::from_str(&text).ok()?;
+    let token = stored.access_token.trim();
+    valid_token(token).then(|| token.to_string())
+}
+
+/// The text of the token file; `Ok(None)` when it does not exist. Only a regular file is
+/// opened (a FIFO would block the open), and at most `TOKEN_FILE_LIMIT` bytes are accepted.
+fn read_token_file(path: &Path) -> std::io::Result<Option<String>> {
+    use std::io::{Error, ErrorKind, Read};
+    let meta = match std::fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    if !meta.is_file() || meta.len() > TOKEN_FILE_LIMIT {
+        return Err(Error::new(ErrorKind::InvalidData, "not a token file"));
+    }
+    let mut text = String::new();
+    std::fs::File::open(path)?
+        .take(TOKEN_FILE_LIMIT + 1)
+        .read_to_string(&mut text)?;
+    if text.len() as u64 > TOKEN_FILE_LIMIT {
+        return Err(Error::new(ErrorKind::InvalidData, "not a token file"));
+    }
+    Ok(Some(text))
 }
 
 pub fn resolve_token() -> Result<(String, TokenSource), AppError> {
@@ -43,9 +92,9 @@ pub fn resolve_token_with(env: Env) -> Result<(String, TokenSource), AppError> {
     {
         if !valid_token(&token) {
             return Err(
-                AppError::token("APPMETRICA_TOKEN contains invalid characters").with_hint(
-                    "set APPMETRICA_TOKEN to the bare token, or run: appmetrica-cli-rs auth set",
-                ),
+                AppError::token("APPMETRICA_TOKEN is not a valid token").with_hint(format!(
+                    "{TOKEN_SHAPE}; set APPMETRICA_TOKEN to the bare token, or run: appmetrica-cli-rs auth set"
+                )),
             );
         }
         return Ok((token, TokenSource::Env));
@@ -53,10 +102,10 @@ pub fn resolve_token_with(env: Env) -> Result<(String, TokenSource), AppError> {
     let path = token_path_with(env)?;
     match read_stored(&path)? {
         Some(stored) if !valid_token(&stored.access_token) => Err(AppError::token(format!(
-            "the token in {} contains invalid characters",
+            "the token in {} is not a valid token",
             path.display()
         ))
-        .with_hint("run: appmetrica-cli-rs auth set")),
+        .with_hint(format!("{TOKEN_SHAPE}; run: appmetrica-cli-rs auth set"))),
         Some(stored) => Ok((stored.access_token, TokenSource::File(path))),
         None => Err(AppError::token("no token").with_hint(NO_TOKEN_HINT)),
     }
@@ -71,9 +120,9 @@ fn invalid_file(path: &Path, what: &str) -> AppError {
 
 /// `None` when the file does not exist; never echoes file content in errors.
 fn read_stored(path: &Path) -> Result<Option<StoredToken>, AppError> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+    let text = match read_token_file(path) {
+        Ok(Some(text)) => text,
+        Ok(None) => return Ok(None),
         Err(_) => return Err(invalid_file(path, "cannot read")),
     };
     let mut stored: StoredToken =
@@ -97,8 +146,9 @@ pub fn set(input: &mut dyn BufRead) -> Result<PathBuf, AppError> {
             .with_hint("pipe the token in: appmetrica-cli-rs auth set < token.txt"));
     }
     if !valid_token(token) {
-        return Err(AppError::usage("the token contains invalid characters")
-            .with_hint("pass the bare token on one line: appmetrica-cli-rs auth set < token.txt"));
+        return Err(AppError::usage("this is not a valid token").with_hint(format!(
+            "{TOKEN_SHAPE}; pass the bare token on one line: appmetrica-cli-rs auth set < token.txt"
+        )));
     }
     let path = token_path_with(&process_env)?;
     let stored = StoredToken {

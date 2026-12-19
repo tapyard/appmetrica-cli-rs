@@ -219,6 +219,33 @@ fn encoded_query_names_are_redacted() {
         "id\tpostback\n1\thttps://demo.invalid/path?%74oken=<redacted>&x=2\n# rows 1\n"
     );
 
+    // Names with other legal characters: the whole name is decoded.
+    for name in ["access+%74oken", "access%20%74oken", "x:secret"] {
+        let body = json!({ "partners": [{ "id": 1, "postback": url(name) }] });
+        let fake = Fake::start(vec![
+            Reply::json(200, &body),
+            Reply::json(200, &body),
+            Reply::json(200, &body),
+            Reply::text(400, &format!("bad callback {}", url(name))),
+        ]);
+        let masked = format!("https://demo.invalid/path?{name}=<redacted>&x=2");
+        let out = run(&fake, &home, &["partners"]);
+        assert_eq!(
+            text(&out.stdout),
+            format!("id\tpostback\n1\t{masked}\n# rows 1\n")
+        );
+        let out = run(&fake, &home, &["partners", "--json"]);
+        let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(doc["rows"], json!([[1, masked]]));
+        let out = run(&fake, &home, &["get", "/x"]);
+        let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(doc["partners"][0]["postback"], json!(masked));
+        let out = run(&fake, &home, &["get", "/x"]);
+        assert_eq!(out.status.code(), Some(4));
+        assert_clean(&out, WRITE_KEY);
+        assert!(text(&out.stderr).contains(&masked), "{}", text(&out.stderr));
+    }
+
     // An API error: JSON message and plain text.
     for reply in [
         Reply::json(
@@ -347,4 +374,262 @@ fn header_scrub_keeps_crashes_output_whole() {
             );
         }
     }
+}
+
+fn csv_reply(body: &str) -> Reply {
+    Reply {
+        headers: vec![("Content-Type".into(), "text/csv".into())],
+        ..Reply::text(200, body)
+    }
+}
+
+/// The token in use comes from the environment; the stored one is masked as well in what the
+/// commands write to stderr themselves (a Logs warning, the Logs and Stream summaries).
+#[test]
+fn both_token_sources_are_masked_in_warnings_and_summaries() {
+    let stored = "stored-token-synthetic-0123456789";
+    let home = TempDir::new().unwrap();
+    std::fs::create_dir_all(config_dir(&home)).unwrap();
+    std::fs::write(
+        config_dir(&home).join("token.json"),
+        json!({ "access_token": stored }).to_string(),
+    )
+    .unwrap();
+    let dir = TempDir::new().unwrap();
+    // The stored token as the file name; the active one as a second mistaken field.
+    let target = dir.path().join(format!("{stored}.csv"));
+    let target = target.to_str().unwrap();
+    let fake = Fake::start(vec![
+        csv_reply("event_name\nPurchase_\n"),
+        csv_reply("event_name,event_timestamp\nPurchase_,1767225601\n"),
+    ]);
+
+    let out = run(
+        &fake,
+        &home,
+        &[
+            "logs",
+            "events",
+            "--app",
+            "1234567",
+            "--fields",
+            "event_name",
+            "--from",
+            "2026-12-01",
+            "--to",
+            "2026-12-01",
+            "--where",
+            &format!("{stored}=x"),
+            "--where",
+            &format!("{TOKEN}=y"),
+            "-o",
+            target,
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    let stderr = text(&out.stderr);
+    assert_eq!(
+        stderr
+            .matches("warning: <redacted> is not in the catalog")
+            .count(),
+        2,
+        "{stderr}"
+    );
+    assert!(stderr.contains("<redacted>.csv · "), "{stderr}");
+    assert_clean(&out, stored);
+    assert_clean(&out, TOKEN);
+    assert_eq!(
+        fake.requests()[0].header("authorization"),
+        Some("OAuth test-token-value")
+    );
+
+    let out = run(
+        &fake,
+        &home,
+        &[
+            "stream",
+            "download",
+            "--app",
+            "1234567",
+            "--type",
+            "event",
+            "--window",
+            "1767225600",
+            "-o",
+            target,
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("<redacted>.csv · "),
+        "{}",
+        text(&out.stderr)
+    );
+    assert_clean(&out, stored);
+    assert_clean(&out, TOKEN);
+}
+
+/// A value that could match JSON syntax is not a token: it is not masked (and not used), so
+/// the output stays valid JSON.
+#[test]
+fn json_stays_valid_whatever_the_token_variable_holds() {
+    let home = TempDir::new().unwrap();
+    let fake = Fake::start(vec![]);
+    for value in ["null", "true", "12345678", "rows", "\"", "t"] {
+        let out = cli(&fake.url(), &home)
+            .env("APPMETRICA_TOKEN", value)
+            .args(["catalog", "logs", "--json"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{value}");
+        let doc: Value = serde_json::from_slice(&out.stdout)
+            .unwrap_or_else(|e| panic!("{value}: {e}: {}", text(&out.stdout)));
+        assert_eq!(doc["totals"], Value::Null, "{value}");
+        assert_eq!(doc["meta"]["footer"], json!(["rows 13"]), "{value}");
+    }
+}
+
+/// A valid token is written verbatim inside JSON strings, so the literal replace finds it in
+/// the serialized output: the parsed document does not hold it.
+#[test]
+fn echoed_token_is_gone_from_parsed_json() {
+    let home = TempDir::new().unwrap();
+    let token = "Az09._~+/=-synthetic";
+    let body = json!({ "echo": format!("you sent {token}"), token: 1, "n": 12345678 });
+    let fake = Fake::start(vec![Reply::json(200, &body), Reply::json(200, &body)]);
+    for args in [&["get", "/x"][..], &["partners", "--json"]] {
+        let out = cli(&fake.url(), &home)
+            .env("APPMETRICA_TOKEN", token)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        assert_clean(&out, token);
+        let doc: Value = serde_json::from_slice(&out.stdout).expect("valid JSON");
+        assert!(doc.to_string().contains("you sent <redacted>"), "{doc}");
+    }
+}
+
+#[test]
+fn header_scrub_covers_keys_and_nested_cells() {
+    let home = TempDir::new().unwrap();
+    let body = json!({
+        "Authorization: Bearer synthetic-one": 1,
+        "Authorization: Bearer synthetic-two": 2,
+        "kept": { "authorization: synthetic-three": [3] },
+    });
+    let events = json!({ "events": [
+        { "name": "First", "meta": { "note": HEADER_LIKE, "count": 3 } },
+        { "name": "Second", "meta": { "Authorization: Bearer synthetic-key": 4, "count": 5 } },
+    ]});
+    let fake = Fake::start(vec![
+        Reply::json(200, &body),
+        Reply::json(200, &events),
+        Reply::json(200, &events),
+    ]);
+
+    let out = run(&fake, &home, &["get", "/x"]);
+    assert_clean(&out, "synthetic-");
+    let doc: Value = serde_json::from_slice(&out.stdout).expect("get parses");
+    assert_eq!(
+        doc,
+        json!({
+            "Authorization: <redacted>": 1,
+            "Authorization: <redacted>#2": 2,
+            "kept": { "authorization: <redacted>": [3] },
+        })
+    );
+
+    let list = ["events-list", "--app", "1234567"];
+    let out = run(&fake, &home, &[&list[..], &["--json"]].concat());
+    assert_clean(&out, "something");
+    assert_clean(&out, "synthetic-");
+    let doc: Value = serde_json::from_slice(&out.stdout).expect("events-list --json parses");
+    assert_eq!(
+        doc["rows"],
+        json!([
+            ["First", r#"{"note":"Authorization: <redacted>","count":3}"#],
+            ["Second", r#"{"Authorization: <redacted>":4,"count":5}"#],
+        ])
+    );
+    let out = run(&fake, &home, &list);
+    assert_eq!(
+        text(&out.stdout),
+        "name\tmeta\nFirst\t{\"note\":\"Authorization: <redacted>\",\"count\":3}\n\
+         Second\t{\"Authorization: <redacted>\":4,\"count\":5}\n# rows 2\n"
+    );
+}
+
+/// A token path that is not a regular file never blocks or fails a command that needs no
+/// token; one that needs it fails without reading. An oversized file is skipped the same way.
+#[cfg(unix)]
+#[test]
+fn fifo_or_oversized_token_file_never_blocks() {
+    use std::time::{Duration, Instant};
+
+    let fake = Fake::start(vec![]);
+    let run_bounded = |home: &TempDir, args: &[&str]| -> Output {
+        let mut cmd = support::std_cli(&fake.url(), home);
+        cmd.env_remove("APPMETRICA_TOKEN")
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let mut child = cmd.spawn().unwrap();
+        let started = Instant::now();
+        while child.try_wait().unwrap().is_none() {
+            if started.elapsed() > Duration::from_secs(20) {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("{args:?} blocked on the token path");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        child.wait_with_output().unwrap()
+    };
+
+    let fifo = TempDir::new().unwrap();
+    std::fs::create_dir_all(config_dir(&fifo)).unwrap();
+    let path = config_dir(&fifo).join("token.json");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(made.success());
+
+    let big = TempDir::new().unwrap();
+    std::fs::create_dir_all(config_dir(&big)).unwrap();
+    let padded = format!(
+        "{{\"access_token\":\"big-file-token-synthetic\",\"pad\":\"{}\"}}",
+        "x".repeat(70_000)
+    );
+    std::fs::write(config_dir(&big).join("token.json"), padded).unwrap();
+
+    for home in [&fifo, &big] {
+        for (args, code) in [
+            (&["--help"][..], 0),
+            (&["--version"], 0),
+            (&["guide", "install"], 0),
+            (&["catalog", "logs"], 0),
+            (&["auth", "set", "stray"], 2),
+            // Needs the token: the file is refused, not read.
+            (&["auth", "status"], 2),
+            (&["apps"], 2),
+        ] {
+            let out = run_bounded(home, args);
+            assert_eq!(
+                out.status.code(),
+                Some(code),
+                "{args:?}: {}",
+                text(&out.stderr)
+            );
+        }
+        let out = run_bounded(home, &["apps"]);
+        assert!(
+            text(&out.stderr).starts_with("error: usage: cannot read token file "),
+            "{}",
+            text(&out.stderr)
+        );
+    }
+    assert!(fake.requests().is_empty());
 }

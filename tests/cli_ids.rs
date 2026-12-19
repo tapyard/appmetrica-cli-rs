@@ -472,7 +472,8 @@ fn control_characters_in_a_missed_id_are_escaped() {
 
 #[test]
 fn token_with_comma_or_leading_minus_never_splits() {
-    // A comma in the token must not split a list before masking.
+    // A comma is not a token character: such a value is refused before any list is split, and
+    // none of it is printed.
     let comma = "SYNTHabc0123456789,xyz9876543210TEST";
     let r = run_with_token(
         comma,
@@ -485,12 +486,8 @@ fn token_with_comma_or_leading_minus_never_splits() {
             &format!("ym:ce:{comma}"),
         ],
     );
-    assert_eq!(r.code, Some(4));
-    assert!(
-        r.stderr.contains("warning: ym:ce:<redacted> is not in"),
-        "{}",
-        r.stderr
-    );
+    assert_eq!(r.code, Some(3));
+    assert!(r.fake.requests().is_empty());
     assert_no_piece(comma, &(r.stdout + &r.stderr));
 
     // A leading `-` must not be stripped before masking.

@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use serde_json::{Map, Value};
 
 const REDACTED: &str = "<redacted>";
@@ -42,29 +44,31 @@ pub fn redact_secrets(v: &mut Value) {
             }
         }
         Value::Array(items) => items.iter_mut().for_each(redact_secrets),
-        Value::String(s) if s.contains(['?', '&']) => *s = redact_query_secrets(s),
+        Value::String(s) if s.contains(['?', '&', ';']) => *s = redact_query_secrets(s),
         _ => {}
     }
 }
 
 /// In URL-like text, replaces the value of every secret-looking query pair, e.g.
-/// `?token=abc&b=2` → `?token=<redacted>&b=2`. A pair starts right after `?` or `&` (text before
-/// the first of them, such as a URL path, is never a pair), its name is non-empty and made of
-/// `[A-Za-z0-9_.-[]%]`, and its value ends at the next `&`, `#` or the end of the string. The
-/// name is percent-decoded for the check (`api%5Fkey`, `%74oken`) and printed as it was written.
+/// `?token=abc&b=2` → `?token=<redacted>&b=2`. A pair starts right after `?`, `&` or `;` (text
+/// before the first of them, such as a URL path, is never a pair). Its name is everything up to
+/// the first `=`; a delimiter, `#`, a blank or a control character before that `=` means there
+/// is no pair here. The whole name is decoded for the check (`+` as a space, then percent
+/// escapes: `api%5Fkey`, `access+%74oken`), so any legal spelling of a secret name counts. The
+/// value, replaced whole, ends at the next `&`, `#` or the end of the string; the name and all
+/// other pairs are printed as they were written.
 fn redact_query_secrets(s: &str) -> String {
-    let is_name_char = |c: char| c.is_ascii_alphanumeric() || "_.-[]%".contains(c);
+    let ends_name = |c: char| "=?&;#".contains(c) || c.is_whitespace() || c.is_control();
     let mut out = String::with_capacity(s.len());
     let mut pos = 0;
-    while let Some(found) = s[pos..].find(['?', '&']) {
+    while let Some(found) = s[pos..].find(['?', '&', ';']) {
         // The delimiters are ASCII, so these offsets are char boundaries.
         let name_start = pos + found + 1;
         out.push_str(&s[pos..name_start]);
         let rest = &s[name_start..];
-        let name_len = rest.find(|c| !is_name_char(c)).unwrap_or(rest.len());
+        let name_len = rest.find(ends_name).unwrap_or(rest.len());
         let name = &rest[..name_len];
-        if name_len > 0 && rest[name_len..].starts_with('=') && is_secret_key(&percent_decode(name))
-        {
+        if name_len > 0 && rest[name_len..].starts_with('=') && is_secret_key(&decode_name(name)) {
             let value_start = name_start + name_len + 1;
             let value_end = s[value_start..]
                 .find(['&', '#'])
@@ -81,8 +85,9 @@ fn redact_query_secrets(s: &str) -> String {
     out
 }
 
-/// `name` (ASCII) with each `%XX` escape decoded once; a malformed escape stays as written.
-fn percent_decode(name: &str) -> String {
+/// A query name as a server reads it: `+` is a space and each `%XX` escape is decoded, once; a
+/// malformed escape stays as written.
+fn decode_name(name: &str) -> String {
     let bytes = name.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -96,12 +101,24 @@ fn percent_decode(name: &str) -> String {
                 i += 3;
             }
             _ => {
-                out.push(bytes[i]);
+                out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] });
                 i += 1;
             }
         }
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+static KNOWN_SECRETS: OnceLock<Vec<String>> = OnceLock::new();
+
+/// Sets, once, the token values every scrub of this process masks: the environment token and
+/// the stored one, whichever of them a command ends up using.
+pub fn set_known_secrets(tokens: Vec<String>) {
+    let _ = KNOWN_SECRETS.set(tokens);
+}
+
+pub fn known_secrets() -> &'static [String] {
+    KNOWN_SECRETS.get().map_or(&[], Vec::as_slice)
 }
 
 /// Replaces every token of `tokens` in `s`. It touches nothing else, so serialized JSON and TSV
@@ -136,12 +153,32 @@ pub fn redact_headers(s: &str) -> String {
     out
 }
 
-/// `redact_headers` on every string value of `v`, at any depth.
+fn has_header(s: &str) -> bool {
+    s.to_ascii_lowercase().contains(AUTH_HEADER)
+}
+
+/// `redact_headers` on every string of `v`, at any depth: values and object keys. Keys that
+/// become equal by masking are kept apart with `#2`, `#3`…, so no value is dropped; the order
+/// of keys stays.
 pub fn redact_header_values(v: &mut Value) {
     match v {
-        Value::String(s) if s.to_ascii_lowercase().contains(AUTH_HEADER) => *s = redact_headers(s),
+        Value::String(s) if has_header(s) => *s = redact_headers(s),
         Value::Array(items) => items.iter_mut().for_each(redact_header_values),
-        Value::Object(map) => map.values_mut().for_each(redact_header_values),
+        Value::Object(map) => {
+            map.values_mut().for_each(redact_header_values);
+            if map.keys().any(|k| has_header(k)) {
+                for (key, value) in std::mem::take(map) {
+                    let masked = redact_headers(&key);
+                    let mut name = masked.clone();
+                    let mut n = 2;
+                    while map.contains_key(&name) {
+                        name = format!("{masked}#{n}");
+                        n += 1;
+                    }
+                    map.insert(name, value);
+                }
+            }
+        }
         _ => {}
     }
 }
@@ -151,9 +188,15 @@ pub fn redact_text(s: &str, tokens: &[String]) -> String {
     redact_headers(&scrub_tokens(s, tokens))
 }
 
-/// `redact_text` for one token.
+/// `redact_text` for `token` and every known secret of the process: what a `Client` writes to
+/// stderr itself (warnings, summaries, errors) is masked for both token sources, not only for
+/// the token in use.
 pub fn redact_token(s: &str, token: &str) -> String {
-    redact_text(s, &[token.to_string()])
+    let mut tokens = vec![token.to_string()];
+    tokens.extend(known_secrets().iter().cloned());
+    // The longest first, in case one token is a part of another.
+    tokens.sort_by_key(|t| std::cmp::Reverse(t.len()));
+    redact_text(s, &tokens)
 }
 
 /// Keeps only the known, harmless fields of a management app object; non-objects pass through.
@@ -278,6 +321,28 @@ mod tests {
             ("?%2574oken=a", "?%2574oken=a"),
             ("?tok%en=a&x%=1&%zz=2", "?tok%en=a&x%=1&%zz=2"),
             ("?name%5Fx=a", "?name%5Fx=a"),
+            // The whole name counts, whatever legal characters it holds.
+            (
+                "?access+%74oken=synthetic&x=3",
+                "?access+%74oken=<redacted>&x=3",
+            ),
+            (
+                "?access%20%74oken=synthetic",
+                "?access%20%74oken=<redacted>",
+            ),
+            ("?x:secret=abc&y=1", "?x:secret=<redacted>&y=1"),
+            (
+                "?a=1;x!password(1)=abc;b=2&c=3",
+                "?a=1;x!password(1)=<redacted>&c=3",
+            ),
+            ("?q=1&кл%74oken=abc", "?q=1&кл%74oken=<redacted>"),
+            // Unrelated pairs and their spelling stay; prose is not a pair.
+            ("?a+b=1&c%20d=2;e:f=3", "?a+b=1&c%20d=2;e:f=3"),
+            (
+                "note; token = 5, a &token =1",
+                "note; token = 5, a &token =1",
+            ),
+            ("?token", "?token"),
         ] {
             let mut v = json!(input);
             redact_secrets(&mut v);
@@ -308,6 +373,21 @@ mod tests {
             v,
             json!({"events":[{"name":"Authorization: <redacted>"},{"name":"Second"}],
                 "note":"a\nauthorization: <redacted>\nb","n":1})
+        );
+    }
+
+    #[test]
+    fn header_keys_are_masked_without_dropping_values() {
+        let mut v = json!({
+            "Authorization: Bearer one": 1,
+            "plain": {"authorization: two": [{"Authorization: three": "x"}]},
+            "Authorization: Bearer four": 4,
+            "Authorization: <redacted>#2": 5,
+        });
+        redact_header_values(&mut v);
+        assert_eq!(
+            serde_json::to_string(&v).unwrap(),
+            r#"{"Authorization: <redacted>":1,"plain":{"authorization: <redacted>":[{"Authorization: <redacted>":"x"}]},"Authorization: <redacted>#2":4,"Authorization: <redacted>#3":5}"#
         );
     }
 
