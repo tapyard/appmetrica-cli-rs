@@ -18,7 +18,12 @@ fn with_closed_stderr(mut cmd: std::process::Command) -> Output {
 #[test]
 fn logs_progress_and_summary_on_closed_stderr() {
     let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
-    let data = r#gen::logs_csv(3, "events", &["event_name", "event_datetime"], 3);
+    let data = r#gen::logs_csv(
+        3,
+        "events",
+        &["event_name", "event_datetime", "no_such_field"],
+        3,
+    );
     let fake = Fake::start(vec![
         Reply::text(202, "Wait for result"),
         Reply::text(200, std::str::from_utf8(&data).unwrap()),

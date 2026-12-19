@@ -198,6 +198,8 @@ fn stream_download_page_keeps_existing_file() {
     for reply in [
         Reply::text(200, html).header("Content-Type", "text/html"),
         data(html.as_bytes()),
+        Reply::text(200, &format!("{}{html}", " ".repeat(64))),
+        Reply::text(200, &" ".repeat(5_000)),
     ] {
         let fake = Fake::start(vec![reply]);
         let home = TempDir::new().unwrap();
@@ -227,6 +229,47 @@ fn stream_download_page_keeps_existing_file() {
         assert!(!err.contains("Sign in"), "{err}");
         assert_eq!(fs::read(&file).unwrap(), b"previous window\n");
         assert_eq!(names(&dir), ["w.csv"]);
+    }
+}
+
+#[test]
+fn stream_download_json_and_csv_windows_stay_verbatim() {
+    let json_window = b"{\"event_name\":\"Video_Load\"}\n{\"event_name\":\"Purchase_\"}\n";
+    let csv_window = b"\n event_name\nVideo_Load\n";
+    for (reply, body) in [
+        (
+            Reply {
+                body: json_window.to_vec(),
+                ..Reply::json(200, &serde_json::json!({}))
+            },
+            &json_window[..],
+        ),
+        (data(csv_window), &csv_window[..]),
+    ] {
+        let fake = Fake::start(vec![reply]);
+        let home = TempDir::new().unwrap();
+        let dir = TempDir::new().unwrap();
+        let file = dir.path().join("w.out");
+        fs::write(&file, b"previous window\n").unwrap();
+        let out = run(
+            &fake,
+            &home,
+            &[],
+            &[
+                "stream",
+                "download",
+                "--app",
+                APP,
+                "--type",
+                "event",
+                "--window",
+                "1",
+                "-o",
+                file.to_str().unwrap(),
+            ],
+        );
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        assert_eq!(fs::read(&file).unwrap(), body);
     }
 }
 

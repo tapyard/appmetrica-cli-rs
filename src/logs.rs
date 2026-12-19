@@ -141,14 +141,28 @@ impl ExportResult {
     }
 }
 
-/// How many leading bytes `checked_body` looks at.
-const SNIFF_BYTES: u64 = 64;
+/// How far `checked_body` reads past leading whitespace to find the first byte of the data.
+const SNIFF_LIMIT: usize = 4096;
 
-/// The body of a 200, unless it is clearly not an export (a sign-in or error page from the
-/// server or a proxy): an HTML or XML Content-Type, or a body that starts with `<` (no CSV
-/// header or JSON value does). Rejected before anything is written, so an existing output file
-/// stays; an accepted body is passed on byte for byte.
-pub fn checked_body(response: &mut RawResponse) -> Result<impl Read + '_, AppError> {
+/// What a 200 body must be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Expect {
+    LogsCsv,
+    LogsJson,
+    /// A Data Stream window: CSV or JSON, as set in the stream settings.
+    Stream,
+}
+
+/// The body of a 200, unless it is clearly not the expected data (a sign-in or error page, or
+/// a JSON message where CSV was asked): an HTML or XML Content-Type (JSON too for Logs CSV), or
+/// a first non-space byte that cannot start the data (`<` for all; `{` or `[` for Logs CSV).
+/// Leading whitespace is read past, up to 4 KiB; more, or a body of only whitespace, is not
+/// data either. Rejected before anything is written, so an existing output file stays; an
+/// accepted body is passed on byte for byte.
+pub fn checked_body(
+    response: &mut RawResponse,
+    expect: Expect,
+) -> Result<impl Read + '_, AppError> {
     let not_export = |what: String| {
         AppError::network(format!("unexpected response (HTTP 200 with {what}, not an export)"))
             .with_hint("a server or proxy page came instead of the data; check --host and proxy settings, then run the command again")
@@ -163,28 +177,51 @@ pub fn checked_body(response: &mut RawResponse) -> Result<impl Read + '_, AppErr
             .chars()
             .filter(|c| c.is_ascii_alphanumeric() || "/+.-".contains(*c))
             .collect();
-        if kind.contains("html") || kind.ends_with("/xml") || kind.ends_with("+xml") {
+        let json = kind.ends_with("/json") || kind.ends_with("+json");
+        if kind.contains("html")
+            || kind.ends_with("/xml")
+            || kind.ends_with("+xml")
+            || (expect == Expect::LogsCsv && json)
+        {
             return Err(not_export(format!("Content-Type {kind}")));
         }
     }
     let mut body = response.body();
     let mut head = Vec::new();
-    (&mut body)
-        .take(SNIFF_BYTES)
-        .read_to_end(&mut head)
-        .map_err(|e| AppError::network(format!("the export body was cut: {e}")))?;
-    let start = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&head);
-    if start.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'<') {
-        return Err(not_export("a markup page".to_string()));
+    let mut chunk = [0u8; 512];
+    let first = loop {
+        let data = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&head);
+        if let Some(b) = data.iter().find(|b| !b.is_ascii_whitespace()) {
+            break Some(*b);
+        }
+        if head.len() >= SNIFF_LIMIT {
+            return Err(not_export("only whitespace in its first 4 KiB".to_string()));
+        }
+        let n = body
+            .read(&mut chunk)
+            .map_err(|e| AppError::network(format!("the export body was cut: {e}")))?;
+        if n == 0 {
+            break None;
+        }
+        head.extend_from_slice(&chunk[..n]);
+    };
+    match first {
+        None if !head.is_empty() => return Err(not_export("only whitespace".to_string())),
+        Some(b'<') => return Err(not_export("a markup page".to_string())),
+        Some(b'{' | b'[') if expect == Expect::LogsCsv => {
+            return Err(not_export("a JSON body".to_string()));
+        }
+        _ => {}
     }
     Ok(io::Cursor::new(head).chain(body))
 }
 
 /// What `write_stream` counts while it writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Count {
+pub enum Count<'a> {
     Nothing,
-    CsvRows,
+    /// CSV records after the header, which must name exactly these fields (any order).
+    CsvRows(&'a [&'a str]),
     JsonRows,
 }
 
@@ -272,9 +309,10 @@ pub fn export(
                     let shards_unavailable =
                         response.header("Shards-Unavailable").map(str::to_string);
                     let prepared_in = pacer.elapsed();
-                    let count = match req.format {
-                        Format::Csv => Count::CsvRows,
-                        Format::Json => Count::JsonRows,
+                    let names: Vec<&str> = fields.iter().map(String::as_str).collect();
+                    let (count, expect) = match req.format {
+                        Format::Csv => (Count::CsvRows(&names), Expect::LogsCsv),
+                        Format::Json => (Count::JsonRows, Expect::LogsJson),
                     };
                     // A cut body: re-run for the same prepared file (no --fresh, pinned window).
                     let cut = |e: AppError| {
@@ -284,7 +322,7 @@ pub fn export(
                             e
                         }
                     };
-                    let mut body = checked_body(&mut response).map_err(cut)?;
+                    let mut body = checked_body(&mut response, expect).map_err(cut)?;
                     let written = write_stream(&mut body, &out, count).map_err(cut)?;
                     return Ok(ExportResult {
                         path: match out {
@@ -982,9 +1020,7 @@ impl Fail {
         match self {
             Fail::Read(e) => AppError::network(format!("the export body was cut: {e}")),
             Fail::Write(e) => write_error(path, &e),
-            Fail::Shape(e) => AppError::network(format!(
-                "unexpected response (the export is not the expected JSON: {e})"
-            )),
+            Fail::Shape(e) => AppError::network(format!("unexpected response ({e})")),
         }
     }
 }
@@ -1019,20 +1055,30 @@ fn tee_count(body: &mut dyn Read, out: &mut dyn Write, count: Count) -> Result<W
     };
     let counted = match count {
         Count::Nothing => Ok(0),
-        Count::CsvRows => {
+        Count::CsvRows(fields) => {
             let mut reader = csv::ReaderBuilder::new()
                 .flexible(true)
                 .from_reader(&mut tee);
-            let mut record = csv::ByteRecord::new();
-            let mut rows = 0;
-            loop {
-                match reader.read_byte_record(&mut record) {
-                    Ok(true) => rows += 1,
-                    Ok(false) => break Ok(rows),
-                    Err(e) => match e.into_kind() {
-                        csv::ErrorKind::Io(e) => break Err(Fail::Read(e)),
-                        other => break Err(Fail::Shape(format!("{other:?}"))),
-                    },
+            let csv_fail = |e: csv::Error| match e.into_kind() {
+                csv::ErrorKind::Io(e) => Fail::Read(e),
+                other => Fail::Shape(format!("the export is not CSV: {other:?}")),
+            };
+            match reader.byte_headers().cloned().map_err(csv_fail) {
+                Err(fail) => Err(fail),
+                // The header itself is not quoted: a page may carry anything.
+                Ok(header) if !header_matches(&header, fields) => Err(Fail::Shape(
+                    "the CSV header does not match the requested fields".to_string(),
+                )),
+                Ok(_) => {
+                    let mut record = csv::ByteRecord::new();
+                    let mut rows = 0;
+                    loop {
+                        match reader.read_byte_record(&mut record) {
+                            Ok(true) => rows += 1,
+                            Ok(false) => break Ok(rows),
+                            Err(e) => break Err(csv_fail(e)),
+                        }
+                    }
                 }
             }
         }
@@ -1042,7 +1088,7 @@ fn tee_count(body: &mut dyn Read, out: &mut dyn Write, count: Count) -> Result<W
                 .and_then(|rows| de.end().map(|()| rows.0))
                 .map_err(|e| match e.io_error_kind() {
                     Some(kind) => Fail::Read(io::Error::new(kind, e.to_string())),
-                    None => Fail::Shape(e.to_string()),
+                    None => Fail::Shape(format!("the export is not the expected JSON: {e}")),
                 })
         }
     };
@@ -1061,6 +1107,19 @@ fn tee_count(body: &mut dyn Read, out: &mut dyn Write, count: Count) -> Result<W
         rows,
         closed_early: false,
     })
+}
+
+/// A CSV header names exactly `fields`, in any order (a UTF-8 BOM may precede it).
+fn header_matches(header: &csv::ByteRecord, fields: &[&str]) -> bool {
+    header.len() == fields.len()
+        && header.iter().enumerate().all(|(i, cell)| {
+            let cell = if i == 0 {
+                cell.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(cell)
+            } else {
+                cell
+            };
+            fields.iter().any(|f| f.as_bytes() == cell)
+        })
 }
 
 /// Rows of a JSON export: the elements of the top-level `data` array (or of a top-level array),
@@ -1327,9 +1386,20 @@ mod tests {
     #[test]
     fn csv_rows_count_quoted_newlines_once() {
         let body = b"a,b\n1,\"x\ny \"\"q\"\"\"\n2,z\n3,\n";
-        assert_eq!(rows(body, Count::CsvRows), 3);
-        assert_eq!(rows(b"", Count::CsvRows), 0);
-        assert_eq!(rows(b"a,b\n", Count::CsvRows), 0);
+        let ab = Count::CsvRows(&["a", "b"]);
+        assert_eq!(rows(body, ab), 3);
+        assert_eq!(rows(b"b,a\n", ab), 0);
+        assert_eq!(rows(b"\xEF\xBB\xBFa,b\n", ab), 0);
+        // No header, another field, a missing or an extra one: not the requested export.
+        for bad in [
+            &b""[..],
+            b"a,c\n",
+            b"a\n",
+            b"a,b,c\n",
+            b"{\"message\":\"x\"}",
+        ] {
+            assert!(matches!(count(bad, ab), Err(Fail::Shape(_))), "{bad:?}");
+        }
     }
 
     #[test]
@@ -1360,7 +1430,11 @@ mod tests {
                 Ok(())
             }
         }
-        let result = tee_count(&mut &b"a,b\n1,2\n"[..], &mut Full, Count::CsvRows);
+        let result = tee_count(
+            &mut &b"a,b\n1,2\n"[..],
+            &mut Full,
+            Count::CsvRows(&["a", "b"]),
+        );
         assert!(matches!(result, Err(Fail::Write(_))));
     }
 
@@ -1383,12 +1457,14 @@ mod tests {
                 Ok(n)
             }
         }
-        let err = write_stream(&mut Cut(b"a,b\n1,2\n"), &out, Count::CsvRows).unwrap_err();
+        let err =
+            write_stream(&mut Cut(b"a,b\n1,2\n"), &out, Count::CsvRows(&["a", "b"])).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Network);
         assert_eq!(fs::read_to_string(&target).unwrap(), "old");
         assert_eq!(parts(dir.path()), 0);
 
-        let written = write_stream(&mut &b"a,b\n1,2\n"[..], &out, Count::CsvRows).unwrap();
+        let written =
+            write_stream(&mut &b"a,b\n1,2\n"[..], &out, Count::CsvRows(&["a", "b"])).unwrap();
         assert_eq!((written.bytes, written.rows), (8, 1));
         assert_eq!(fs::read_to_string(&target).unwrap(), "a,b\n1,2\n");
         assert_eq!(parts(dir.path()), 0);
@@ -1472,7 +1548,7 @@ mod tests {
         let err = write_stream(
             &mut &b"a,b\n1,2\n"[..],
             &Output::File(target.clone()),
-            Count::CsvRows,
+            Count::CsvRows(&["a", "b"]),
         )
         .unwrap_err();
         assert_eq!(err.kind, ErrorKind::Network);

@@ -623,7 +623,12 @@ fn bad_dates_limit_and_missing_columns() {
     let out = crashes(&fake, &home, &tmp, &[]);
     assert_eq!(out.status.code(), Some(7));
     assert!(out.stdout.is_empty());
-    assert!(text(&out.stderr).contains("the crashes export has no `crash` column"));
+    // Fewer columns than the requested fields: not the requested export.
+    assert!(
+        text(&out.stderr).contains("the CSV header does not match the requested fields"),
+        "{}",
+        text(&out.stderr)
+    );
 }
 
 #[test]
@@ -638,6 +643,7 @@ fn sample_header_stays_one_line() {
         "app_version_name",
         "app_build_number",
         "crash_datetime",
+        "crash_id",
     ])
     .unwrap();
     csv.write_record([
@@ -648,6 +654,7 @@ fn sample_header_stays_one_line() {
         "2.4.0\u{1b}[31m",
         "240",
         "2026-11-24 10:00:00",
+        "1",
     ])
     .unwrap();
     let fake = Fake::start(vec![

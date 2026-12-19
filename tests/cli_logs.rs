@@ -48,13 +48,21 @@ fn wait() -> Reply {
     Reply::text(202, "Wait for result")
 }
 
+const LOGS_FIELDS: &str = include_str!("../data/logs-fields.tsv");
+
+/// The `events` preset (`--fields` default), as the server's CSV header names it.
+fn preset() -> Vec<&'static str> {
+    LOGS_FIELDS
+        .lines()
+        .map(|l| l.split('\t').collect::<Vec<_>>())
+        .filter(|c| c[0] == "events" && c.get(4) == Some(&"1"))
+        .map(|c| c[1])
+        .collect()
+}
+
+/// An `events` CSV export with the preset columns.
 fn csv(rows: usize) -> Vec<u8> {
-    r#gen::logs_csv(
-        3,
-        "events",
-        &["event_name", "event_datetime", "event_json"],
-        rows,
-    )
+    r#gen::logs_csv(3, "events", &preset(), rows)
 }
 
 /// An app body whose `time_zone_offset` is `offset` seconds.
@@ -134,12 +142,15 @@ fn polls_202_202_200_and_writes_file() {
         "{err}"
     );
     let summary = err.lines().last().unwrap();
+    let size = match data.len() {
+        n if n < 1024 => format!("{n} B"),
+        n => format!("{:.1} KB", n as f64 / 1024.0),
+    };
     assert_eq!(
         summary,
         format!(
-            "{} · rows 5 · {} B · prepared in 15s · shards unavailable: 0 · times are app time zone, window 2026-12-01 00:00:00 .. 2026-12-01 23:59:59",
+            "{} · rows 5 · {size} · prepared in 15s · shards unavailable: 0 · times are app time zone, window 2026-12-01 00:00:00 .. 2026-12-01 23:59:59",
             target.display(),
-            data.len()
         )
     );
 }
@@ -446,6 +457,28 @@ fn non_export_200_keeps_existing_file() {
             "json",
             Reply::text(200, html).header("Content-Type", "application/xhtml+xml"),
         ),
+        // A JSON message where CSV was asked: by its Content-Type, or by its first byte.
+        (
+            "csv",
+            Reply::json(200, &json!({"message": "Sign in first"})),
+        ),
+        (
+            "csv",
+            body(200, b"  {\"message\":\"Sign in first\"}".to_vec()),
+        ),
+        // CSV, but not with the requested columns.
+        ("csv", body(200, b"message\nSign in first\n".to_vec())),
+        // A page behind more whitespace than one read, only whitespace, or too much of it.
+        (
+            "csv",
+            Reply::text(200, &format!("{}{html}", " ".repeat(600))),
+        ),
+        (
+            "json",
+            Reply::text(200, &format!("{}{html}", "\n".repeat(600))),
+        ),
+        ("csv", Reply::text(200, "   \n\t ")),
+        ("csv", Reply::text(200, &" ".repeat(5_000))),
     ];
     for (format, reply) in cases {
         let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
@@ -669,7 +702,8 @@ fn unknown_field_400_hint() {
 #[test]
 fn unknown_field_warns_and_sends() {
     let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
-    let fake = Fake::start(vec![body(200, csv(1))]);
+    let fields = ["event_nme", "zzzzzzzz", "event_name"];
+    let fake = Fake::start(vec![body(200, r#gen::logs_csv(3, "events", &fields, 1))]);
     let target = dir.path().join("e.csv");
     let out = logs(
         &fake,
