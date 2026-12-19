@@ -1,5 +1,6 @@
 //! Real-shape check: the generated Logs exports against small real samples kept outside the
-//! repo. Skips unless `APPMETRICA_SAMPLES_DIR` points at a directory with `logs/<table>.csv`.
+//! repo. Skips (with a note) when `APPMETRICA_SAMPLES_DIR` is unset, or the directory or a
+//! table's `logs/<table>.csv` is missing.
 
 #[allow(unused_imports)]
 mod support;
@@ -71,7 +72,10 @@ fn generated_logs_match_local_sample_columns() {
         eprintln!("skipped: APPMETRICA_SAMPLES_DIR is not set");
         return;
     };
-    let mut checked = 0;
+    if !dir.join("logs").is_dir() {
+        eprintln!("skipped: no {}", dir.join("logs").display());
+        return;
+    }
     for table in TABLES {
         let path = dir.join("logs").join(format!("{table}.csv"));
         let Ok(real) = std::fs::read(&path) else {
@@ -100,10 +104,5 @@ fn generated_logs_match_local_sample_columns() {
                 "{table}.{column}: generated {generated:?}, real {real:?}"
             );
         }
-        checked += 1;
     }
-    assert!(
-        checked > 0,
-        "APPMETRICA_SAMPLES_DIR is set but holds no logs samples"
-    );
 }

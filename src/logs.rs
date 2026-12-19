@@ -113,8 +113,8 @@ pub struct ExportResult {
     pub prepared_in: Duration,
     /// The `Shards-Unavailable` header, when sent.
     pub shards_unavailable: Option<String>,
-    /// `(date_since, date_until)` as sent, app time zone (`None` only without `from`).
-    pub window: Option<(String, String)>,
+    /// `(date_since, date_until)` as sent, app time zone.
+    pub window: (String, String),
     /// The reader of stdout closed the pipe before the end; counts cover what was written.
     pub closed_early: bool,
 }
@@ -126,14 +126,10 @@ impl ExportResult {
             .path
             .as_ref()
             .map_or_else(|| "stdout".to_string(), |p| p.display().to_string());
-        let window = match &self.window {
-            Some((since, until)) => {
-                format!("times are app time zone, window {since} .. {until}")
-            }
-            None => "no date window".to_string(),
-        };
+        let (since, until) = &self.window;
         format!(
-            "{target} · rows {} · {} · prepared in {}s · shards unavailable: {} · {window}",
+            "{target} · rows {} · {} · prepared in {}s · shards unavailable: {} · \
+             times are app time zone, window {since} .. {until}",
             self.rows,
             human_size(self.bytes),
             self.prepared_in.as_secs(),
@@ -168,18 +164,18 @@ pub fn export(
 ) -> Result<ExportResult, AppError> {
     let rules = rules(&req.table)?;
     let fields = fields(req);
-    check(req, &rules)?;
+    let from = check(req, &rules)?;
     for warning in warnings(req, &fields) {
         eprintln!("{}", crate::printable(&client.redact(&warning), &[]));
     }
     check_output(&out)?;
     let started = now();
-    let window = window(client, req, started)?;
-    let mut query: Vec<(&str, String)> = vec![("application_id", req.app.to_string())];
-    if let Some(w) = &window {
-        query.push(("date_since", w.since.clone()));
-        query.push(("date_until", w.until.clone()));
-    }
+    let window = window(client, req, from, started)?;
+    let mut query: Vec<(&str, String)> = vec![
+        ("application_id", req.app.to_string()),
+        ("date_since", window.since.clone()),
+        ("date_until", window.until.clone()),
+    ];
     query.push(("fields", fields.join(",")));
     if let Some(limit) = req.limit {
         query.push(("limit", limit.to_string()));
@@ -203,7 +199,7 @@ pub fn export(
         let mut headers = vec![("Accept", "*/*".to_string())];
         // Per request: a `max-age` counted from the window's end grows while the server builds.
         let at = started + TimeDelta::from_std(pacer.elapsed()).unwrap_or(TimeDelta::zero());
-        if let Some(cache) = cache_header(window.as_ref(), no_cache, at) {
+        if let Some(cache) = cache_header(&window, no_cache, at) {
             headers.push(("Cache-Control", cache));
         }
         let pending = match client.get_raw(&path, &query, &headers) {
@@ -234,7 +230,7 @@ pub fn export(
                         bytes: written.bytes,
                         prepared_in,
                         shards_unavailable,
-                        window: window.map(|w| (w.since, w.until)),
+                        window: (window.since, window.until),
                         closed_early: written.closed_early,
                     });
                 }
@@ -264,7 +260,7 @@ pub fn export(
         polls += 1;
         let remaining = req.wait.saturating_sub(pacer.elapsed());
         if remaining.is_zero() {
-            return Err(pending.error(req, window.as_ref(), polls));
+            return Err(pending.error(req, &window, polls));
         }
         if progress {
             eprintln!("{}", pending.progress(pacer.elapsed()));
@@ -296,17 +292,17 @@ impl Pending {
         }
     }
 
-    fn error(self, req: &ExportReq, window: Option<&Window>, polls: usize) -> AppError {
+    fn error(self, req: &ExportReq, window: &Window, polls: usize) -> AppError {
         let waited = format!("{}s", req.wait.as_secs());
         match self {
             Pending::Preparing => {
                 // A re-run with --fresh would ask for yet another new file.
                 let without = if req.fresh { " without --fresh" } else { "" };
                 let mut hint = format!("still preparing — {RERUN_HINT}{without}");
-                if let Some(w) = window.filter(|w| w.relative) {
+                if window.relative {
                     hint.push_str(&format!(
                         " (or pin the window: --from \"{}\" --to \"{}\")",
-                        w.since, w.until
+                        window.since, window.until
                     ));
                 }
                 AppError::preparing(format!("the export is not ready after {waited}"))
@@ -408,19 +404,20 @@ fn fields(req: &ExportReq) -> Vec<String> {
     }
 }
 
-/// Flag combinations the table or the API does not take; all before any request.
-fn check(req: &ExportReq, rules: &Rules) -> Result<(), AppError> {
+/// Flag combinations the table or the API does not take; all before any request. Returns
+/// `--from`.
+fn check<'a>(req: &'a ExportReq, rules: &Rules) -> Result<&'a str, AppError> {
     let table = &req.table;
     // The `push_tokens` page lists no dates, but the API answers `400 Query uses too old
     // since_date` without them (probed 2026-12-19): every table needs a window.
-    if req.from.is_none() {
+    let Some(from) = req.from.as_deref() else {
         return Err(
             AppError::usage(format!("`logs {table}` needs --from")).with_hint(format!(
                 "appmetrica-cli-rs logs {table} --app {} --from yesterday --to yesterday -o {table}.csv",
                 req.app
             )),
         );
-    }
+    };
     if !rules.date_dimension && req.by == DateBy::Receive {
         return Err(AppError::usage(format!(
             "`{table}` takes no --by receive (the API has no date_dimension for it)"
@@ -434,7 +431,7 @@ fn check(req: &ExportReq, rules: &Rules) -> Result<(), AppError> {
             .with_hint(format!("use {flag}")));
         }
     }
-    Ok(())
+    Ok(from)
 }
 
 /// A warning per requested field or `--where` key the table's catalog does not list, and one for
@@ -520,11 +517,9 @@ struct Window {
 fn window(
     client: &Client,
     req: &ExportReq,
+    from: &str,
     now: DateTime<Utc>,
-) -> Result<Option<Window>, AppError> {
-    let Some(from) = req.from.as_deref() else {
-        return Ok(None);
-    };
+) -> Result<Window, AppError> {
     let to = req.to.as_deref().unwrap_or("now");
     let (start, end) = (parse_when(from, "--from")?, parse_when(to, "--to")?);
     let relative = !matches!(start, When::At(..)) || !matches!(end, When::At(..));
@@ -536,22 +531,22 @@ fn window(
     let (since, until) = resolve_window(from, to, offset, now)?;
     let until_at = NaiveDateTime::parse_from_str(&until, TIME_FORMAT)
         .map_err(|_| AppError::usage(format!("--to resolves to an invalid time {until}")))?;
-    Ok(Some(Window {
+    Ok(Window {
         end,
         until_at,
         since,
         until,
         relative,
-    }))
+    })
 }
 
 /// The `Cache-Control` of a request sent at `now`: `no-cache` while `--fresh` holds, else the
 /// window's rule; `None` (no header) reuses the server's last file.
-fn cache_header(window: Option<&Window>, no_cache: bool, now: DateTime<Utc>) -> Option<String> {
+fn cache_header(window: &Window, no_cache: bool, now: DateTime<Utc>) -> Option<String> {
     if no_cache {
         return Some("no-cache".to_string());
     }
-    window.and_then(|w| cache_control(w.end, w.until_at, now))
+    cache_control(window.end, window.until_at, now)
 }
 
 /// Which server file a window may reuse. A rolling end (`now`, `today`, `0daysAgo`) or a window
@@ -1305,17 +1300,13 @@ mod tests {
             relative: true,
         };
         let t0 = utc("2026-12-19T12:00:00Z");
-        let at = |secs: i64| cache_header(Some(&w), false, t0 + TimeDelta::seconds(secs));
+        let at = |secs: i64| cache_header(&w, false, t0 + TimeDelta::seconds(secs));
         // A daily run just after the window ended everywhere: a file built during the run's
         // own polls is accepted because the allowed age grows with each request.
         assert_eq!(at(0).as_deref(), Some("max-age=1"));
         assert_eq!(at(5).as_deref(), Some("max-age=6"));
         assert_eq!(at(35).as_deref(), Some("max-age=36"));
-        assert_eq!(
-            cache_header(Some(&w), true, t0).as_deref(),
-            Some("no-cache")
-        );
-        assert_eq!(cache_header(None, false, t0), None);
+        assert_eq!(cache_header(&w, true, t0).as_deref(), Some("no-cache"));
     }
 
     #[test]
@@ -1404,7 +1395,7 @@ mod tests {
             bytes: 1536,
             prepared_in: Duration::from_secs(15),
             shards_unavailable: None,
-            window: Some(pair("2026-12-01 00:00:00", "2026-12-01 23:59:59")),
+            window: pair("2026-12-01 00:00:00", "2026-12-01 23:59:59"),
             closed_early: false,
         };
         assert_eq!(
@@ -1435,7 +1426,7 @@ mod tests {
 
     #[test]
     fn per_table_params() {
-        let checked = |r: &ExportReq| check(r, &rules(&r.table).unwrap());
+        let checked = |r: &ExportReq| check(r, &rules(&r.table).unwrap()).map(|_| ());
         assert!(checked(&req("events")).is_ok());
         // Every table needs a window, push_tokens too (live, unlike its reference page).
         assert!(checked(&req("push_tokens")).is_ok());

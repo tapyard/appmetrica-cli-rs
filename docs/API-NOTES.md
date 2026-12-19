@@ -168,13 +168,13 @@ other management paths answer 401 with JSON. An unknown `/datastream/v1/…` pat
 
 - `transfer.status`: `failed` (reason in `errors`, present only then), `in_progress`, `pending`, `sent`.
   `creation_date` is ISO 8601 with an offset.
-- The docs ask for a token with the `appmetrica:read` and `appmetrica:write` scopes; whether the
-  Push reads work with `appmetrica:read` alone was not checked.
+- The docs ask for a token with the `appmetrica:read` and `appmetrica:write` scopes; the
+  2026-12-19 probe below shows the Push reads work with `appmetrica:read` alone.
 
 ## Logs, Data Stream, Push — probed 2026-12-19
 
 Release build, token scope `appmetrica:read`, absolute past windows, one export at a time.
-Requests: probe 1 — 25, probe 4 — 1, probe 5 — 5, real-shape samples — 20; 51 in total,
+Requests: probe 1 — 27, probe 4 — 1, probe 5 — 5, real-shape samples — 20; 53 in total,
 counted per HTTP request including polls. The token was found 0 times in every captured
 stdout, stderr and export file.
 
@@ -188,6 +188,9 @@ stdout, stderr and export file.
   `max-age=30` on the same file → 202 (rebuild). A request with no `Cache-Control` sent right
   after → 202 as well: while a rebuild runs, identical requests do not get the older file.
   Applied: the CLI keeps `max-age` and computes it from the window end (see `cache_control`).
+- `Cache-Control: no-cache` on a window with a ready file → 202 (`…moved to the end of the
+  queue…`, a rebuild); a request with no header right after → 202 (`Wait for result…`), not
+  the older file. So `--fresh` does force a new file.
 - The same request again after exit 6 resumed the server job (the re-run finished in seconds).
 - `Shards-Unavailable` was absent on every 200 (without `skip_unavailable_shards`); the summary
   then says `none`.
@@ -206,7 +209,8 @@ stdout, stderr and export file.
 - `crashes`: Reporting `ym:cr:crashGroup` rows carry `id` (a 19-digit number as text) and
   `name`; the Logs `crash_group_id` equals that `id` (every probed group found its samples).
   `crash_name` can be empty in Logs, so the id is the join key. A `crash` cell holds every
-  thread of the report (one day, 67 rows ≈ 7.5 MB), hence the trim to the crashing thread.
+  thread of the report: a one-day crash export of a few dozen rows was several MB, hence the
+  trim to the crashing thread.
 - Real samples (default fields, `limit` 200, one day) keep these column kinds: ids and build
   numbers are integers (`app_build_number` too, though the reference leaves its type blank),
   `…_datetime` is `YYYY-MM-DD HH:MM:SS`, `os_version` mixes `17`, `17.4` and `17.4.1`,
