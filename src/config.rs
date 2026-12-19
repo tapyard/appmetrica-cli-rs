@@ -169,15 +169,14 @@ fn check_host(host: &str) -> Result<(), AppError> {
         if matches!(name, "127.0.0.1" | "localhost" | "[::1]") {
             return Ok(());
         }
-        return Err(AppError::usage(format!(
-            "refusing to send the token over plain http to {host}"
-        ))
+        // The host is not quoted in either error: a URL may carry a credential.
+        return Err(AppError::usage(
+            "refusing to send the token over plain http (http:// is accepted only for localhost)",
+        )
         .with_hint(format!("use https://, e.g. {DEFAULT_HOST}")));
     }
-    Err(
-        AppError::usage(format!("host must start with https://, got {host}"))
-            .with_hint(format!("e.g. --host {DEFAULT_HOST}")),
-    )
+    Err(AppError::usage("host must start with https://")
+        .with_hint(format!("e.g. --host {DEFAULT_HOST}")))
 }
 
 #[cfg(test)]

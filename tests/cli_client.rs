@@ -145,6 +145,81 @@ fn status_404_without_json_shows_excerpt() {
     assert_gets(&fake, 1);
 }
 
+const WRITE_KEY: &str = "synthetic-write-credential";
+
+fn get_x(fake: &Fake, home: &TempDir) -> std::process::Output {
+    cli(&fake.url(), home).args(["get", "/x"]).output().unwrap()
+}
+
+fn json_reply(status: u16, body: &[u8]) -> Reply {
+    Reply {
+        body: body.to_vec(),
+        ..Reply::json(status, &json!(null))
+    }
+}
+
+#[test]
+fn unparseable_json_error_body_is_suppressed() {
+    let home = TempDir::new().unwrap();
+    let truncated = format!("{{\"post_api_key\":\"{WRITE_KEY}\",\"x\":");
+    let big_number = format!("{{\"post_api_key\":\"{WRITE_KEY}\",\"n\":1e999}}");
+    for body in [truncated.as_str(), big_number.as_str()] {
+        for reply in [
+            json_reply(400, body.as_bytes()),
+            // JSON by its look, whatever the type says.
+            Reply::text(400, body),
+            Reply::text(
+                400,
+                &format!("upstream said \"import_token\" : \"{WRITE_KEY}\""),
+            ),
+        ] {
+            let fake = Fake::start(vec![reply]);
+            let out = get_x(&fake, &home);
+            assert_eq!(out.status.code(), Some(4), "{}", text(&out.stderr));
+            assert!(!text(&out.stderr).contains(WRITE_KEY) && out.stdout.is_empty());
+            let stderr = text(&out.stderr);
+            assert!(stderr.contains("unparseable error body ("), "{stderr}");
+            assert!(stderr.contains(" bytes) suppressed"), "{stderr}");
+        }
+    }
+}
+
+#[test]
+fn json_error_body_with_a_bom_is_parsed_and_filtered() {
+    let home = TempDir::new().unwrap();
+    let body = format!("\u{feff}{{\"import_token\":\"{WRITE_KEY}\",\"code\":7}}");
+    let fake = Fake::start(vec![json_reply(400, body.as_bytes())]);
+    let out = get_x(&fake, &home);
+    assert_eq!(out.status.code(), Some(4), "{}", text(&out.stderr));
+    assert!(!text(&out.stderr).contains(WRITE_KEY) && out.stdout.is_empty());
+    let stderr = text(&out.stderr);
+    assert!(
+        stderr.contains("\"import_token\":\"<redacted>\""),
+        "{stderr}"
+    );
+    assert!(stderr.contains("\"code\":7"), "{stderr}");
+
+    // A BOM before a message: the API text is shown as usual.
+    let body = "\u{feff}{\"message\":\"Wrong date range\"}";
+    let fake = Fake::start(vec![json_reply(400, body.as_bytes())]);
+    let out = get_x(&fake, &home);
+    assert_eq!(
+        text(&out.stderr),
+        "error: api: HTTP 400: Wrong date range\n"
+    );
+}
+
+#[test]
+fn plain_text_error_excerpt_is_kept() {
+    let home = TempDir::new().unwrap();
+    let fake = Fake::start(vec![Reply::text(404, "No such page: /x")]);
+    let out = get_x(&fake, &home);
+    assert_eq!(
+        text(&out.stderr),
+        "error: api: HTTP 404: No such page: /x\n"
+    );
+}
+
 #[test]
 fn non_json_200_is_exit_7() {
     let (fake, output) = run_get(vec![Reply::text(200, "<html>proxy login</html>")]);

@@ -315,11 +315,20 @@ fixed: `id`, `name`, `permission`, `time_zone_name`, `create_date`.
 **Secrets and app fields.** Every JSON body, in every mode, passes a secrets filter: the value of
 any key named `api_key128`, `import_token`, `post_api_key`, or containing `token`, `secret`,
 `password`, `apikey` or `api_key` (any case) becomes `"<redacted>"`; inside string values, URL
-query parameters with such names (`?token=…`) get the same treatment. App objects from `apps` and
+query parameters with such names (`?token=…`, also percent-encoded as in `?api%5Fkey=…`) get the
+same treatment. An API error body that is JSON by its type or its look but does not parse is not
+shown (`unparseable error body (N bytes) suppressed`). App objects from `apps` and
 `app` additionally keep only a fixed list of fields (`id`, `name`, `owner_login`, `permission`,
 `permission_date`, `time_zone_name`, `time_zone_offset`, `create_date`, `bundle_id`, `category`,
 `label`, `label_id`, `gdpr_agreement_accepted`, `hide_address`, `features`), also with `--raw`.
 `get` applies the secrets filter only.
+
+**The token and stray values.** The token (from `APPMETRICA_TOKEN` and from the token file) is
+replaced by `<redacted>` in everything printed, usage errors included. An `Authorization:` header
+value is masked to the end of its line, inside each cell or JSON string, so the output keeps its
+shape. Usage errors do not repeat a rejected value (`unexpected argument '<hidden>' found`),
+host or path: it may be a secret pasted in the wrong place. Logs export files are written as
+received.
 
 ## Exit codes
 

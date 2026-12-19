@@ -1,0 +1,350 @@
+//! Nothing secret reaches stdout or stderr: usage errors, encoded query names; and masking
+//! never breaks the structure of the output. Broken error bodies: `cli_client.rs`.
+
+mod support;
+
+use std::process::Output;
+
+use serde_json::{Value, json};
+use support::{Fake, Reply, TOKEN, cli, config_dir, text};
+use tempfile::TempDir;
+
+/// A value pasted where it does not belong; no token of this machine.
+const PASTED: &str = "y0_synthetic-pasted-value-0123456789";
+const WRITE_KEY: &str = "synthetic-write-credential";
+
+fn assert_clean(out: &Output, secret: &str) {
+    let (stdout, stderr) = (text(&out.stdout), text(&out.stderr));
+    assert!(!stdout.contains(secret), "stdout: {stdout}");
+    assert!(!stderr.contains(secret), "stderr: {stderr}");
+}
+
+fn run(fake: &Fake, home: &TempDir, args: &[&str]) -> Output {
+    cli(&fake.url(), home).args(args).output().unwrap()
+}
+
+#[test]
+fn usage_errors_never_print_the_env_token() {
+    let home = TempDir::new().unwrap();
+    let fake = Fake::start(vec![]);
+    let plain_http = format!("http://example.com/?token={TOKEN}");
+    for args in [
+        // The token as a stray positional argument of `auth set`: a clap error.
+        &["auth", "set", TOKEN][..],
+        &["auth", TOKEN],
+        // As the Logs table.
+        &["logs", TOKEN, "--app", "1234567", "-o", "x.csv"],
+        // In the query of a host rejected for plain http, and of one with no scheme.
+        &["--host", &plain_http, "apps"],
+        &["--host", TOKEN, "apps"],
+        &["get", TOKEN],
+        &["get", "/x", "--param", TOKEN],
+        &[
+            "report",
+            "--app",
+            "1234567",
+            "-m",
+            "ym:ce:allEvents",
+            "--limit",
+            TOKEN,
+        ],
+    ] {
+        let out = run(&fake, &home, args);
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            text(&out.stderr)
+        );
+        assert_clean(&out, TOKEN);
+        assert!(out.stdout.is_empty(), "{args:?}");
+        assert!(text(&out.stderr).starts_with("error: "), "{args:?}");
+    }
+    assert!(fake.requests().is_empty());
+}
+
+#[test]
+fn clap_errors_hide_the_rejected_value_without_a_known_token() {
+    let home = TempDir::new().unwrap();
+    let fake = Fake::start(vec![]);
+    let flag = format!("--token={PASTED}");
+    for (args, kept) in [
+        (
+            &["auth", "set", PASTED][..],
+            "unexpected argument '<hidden>' found",
+        ),
+        (&["auth", PASTED], "unrecognized subcommand '<hidden>'"),
+        (
+            &["auth", "set", &flag],
+            "unexpected argument '--token' found",
+        ),
+        (
+            &["logs", "events", "--wait", PASTED, "-o", "-"],
+            "'--wait <TIME>'",
+        ),
+        (
+            &["logs", PASTED, "--app", "1234567", "-o", "x.csv"],
+            "unknown Logs table",
+        ),
+        (&["get", PASTED], "path must start with `/`"),
+    ] {
+        let out = cli(&fake.url(), &home)
+            .env_remove("APPMETRICA_TOKEN")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert_clean(&out, PASTED);
+        assert!(
+            text(&out.stderr).contains(kept),
+            "{args:?}: {}",
+            text(&out.stderr)
+        );
+    }
+    // What is not a value stays readable.
+    let out = run(&fake, &home, &["report", "--acuracy", "full"]);
+    let stderr = text(&out.stderr);
+    assert!(
+        stderr.contains("unexpected argument '--acuracy' found"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("'--accuracy'"), "{stderr}");
+    assert!(fake.requests().is_empty());
+}
+
+#[test]
+fn clap_keeps_its_exit_codes_and_streams() {
+    let home = TempDir::new().unwrap();
+    let fake = Fake::start(vec![]);
+    for (args, code, on_stdout) in [
+        (&["--help"][..], 0, true),
+        (&["logs", "--help"], 0, true),
+        (&["--version"], 0, true),
+        (&[], 2, false),
+        (&["report"], 2, false),
+    ] {
+        let out = run(&fake, &home, args);
+        assert_eq!(out.status.code(), Some(code), "{args:?}");
+        assert_eq!(!out.stdout.is_empty(), on_stdout, "{args:?}");
+        assert_eq!(out.stderr.is_empty(), on_stdout, "{args:?}");
+    }
+    let version = run(&fake, &home, &["--version"]);
+    assert_eq!(
+        text(&version.stdout),
+        concat!("appmetrica-cli-rs ", env!("CARGO_PKG_VERSION"), "\n")
+    );
+}
+
+/// The stored token is masked too, and a token file that cannot be used changes nothing for
+/// commands that need no token.
+#[test]
+fn token_file_is_a_best_effort_scrub_source() {
+    let fake = Fake::start(vec![]);
+    let file_token = "file-token-synthetic-0123456789";
+    let stored = TempDir::new().unwrap();
+    std::fs::create_dir_all(config_dir(&stored)).unwrap();
+    std::fs::write(
+        config_dir(&stored).join("token.json"),
+        json!({ "access_token": file_token }).to_string(),
+    )
+    .unwrap();
+    let missing = stored.path().join(file_token).join("x.csv");
+    let out = cli(&fake.url(), &stored)
+        .env_remove("APPMETRICA_TOKEN")
+        .args(["stream", "download", "--app", "1234567", "--type", "event"])
+        .args(["--window", "1767225600", "-o", missing.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("<redacted>"),
+        "{}",
+        text(&out.stderr)
+    );
+    assert_clean(&out, file_token);
+
+    let none = TempDir::new().unwrap();
+    let broken = TempDir::new().unwrap();
+    std::fs::create_dir_all(config_dir(&broken)).unwrap();
+    std::fs::write(config_dir(&broken).join("token.json"), "{ not json").unwrap();
+    for args in [
+        &["guide", "install"][..],
+        &["catalog", "logs"],
+        &["--help"],
+        &["auth", "login"],
+        &["guide", "nope"],
+        &["logs", "nope", "-o", "x.csv"],
+    ] {
+        let run = |home: &TempDir| {
+            cli(&fake.url(), home)
+                .env_remove("APPMETRICA_TOKEN")
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        let (plain, with_broken) = (run(&none), run(&broken));
+        assert_eq!(plain.status.code(), with_broken.status.code(), "{args:?}");
+        assert_eq!(text(&plain.stdout), text(&with_broken.stdout), "{args:?}");
+        assert_eq!(text(&plain.stderr), text(&with_broken.stderr), "{args:?}");
+    }
+    assert!(fake.requests().is_empty());
+}
+
+#[test]
+fn encoded_query_names_are_redacted() {
+    let home = TempDir::new().unwrap();
+    let url = |name: &str| format!("https://demo.invalid/path?{name}={WRITE_KEY}&x=2");
+    // A successful body: `get` and a table command.
+    let fake = Fake::start(vec![
+        Reply::json(200, &json!({ "a": url("api%5Fkey"), "b": url("%74oken") })),
+        Reply::json(
+            200,
+            &json!({ "partners": [{ "id": 1, "postback": url("%74oken") }] }),
+        ),
+    ]);
+    let out = run(&fake, &home, &["get", "/x"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert_clean(&out, WRITE_KEY);
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        doc,
+        json!({
+            "a": "https://demo.invalid/path?api%5Fkey=<redacted>&x=2",
+            "b": "https://demo.invalid/path?%74oken=<redacted>&x=2",
+        })
+    );
+    let out = run(&fake, &home, &["partners"]);
+    assert_eq!(
+        text(&out.stdout),
+        "id\tpostback\n1\thttps://demo.invalid/path?%74oken=<redacted>&x=2\n# rows 1\n"
+    );
+
+    // An API error: JSON message and plain text.
+    for reply in [
+        Reply::json(
+            400,
+            &json!({ "message": format!("bad callback {}", url("api%5Fkey")) }),
+        ),
+        Reply::text(400, &format!("bad callback {}", url("%74oken"))),
+    ] {
+        let fake = Fake::start(vec![reply]);
+        let out = run(&fake, &home, &["get", "/x"]);
+        assert_eq!(out.status.code(), Some(4));
+        assert_clean(&out, WRITE_KEY);
+        let stderr = text(&out.stderr);
+        assert!(stderr.contains("=<redacted>&x=2"), "{stderr}");
+    }
+}
+
+const HEADER_LIKE: &str = "Authorization: Bearer something";
+
+#[test]
+fn header_scrub_keeps_json_and_tsv_whole() {
+    let home = TempDir::new().unwrap();
+    let events = json!({ "events": [
+        { "name": HEADER_LIKE, "count": 5 },
+        { "name": "Second", "count": 7 },
+    ]});
+    let fake = Fake::start(vec![
+        Reply::json(200, &events),
+        Reply::json(200, &events),
+        Reply::json(200, &events),
+        Reply::json(200, &events),
+    ]);
+    let list = ["events-list", "--app", "1234567"];
+
+    let out = run(&fake, &home, &[&list[..], &["--json"]].concat());
+    let doc: Value = serde_json::from_slice(&out.stdout).expect("events-list --json parses");
+    assert_eq!(
+        doc["rows"],
+        json!([["Authorization: <redacted>", 5], ["Second", 7]])
+    );
+    assert_eq!(doc["meta"]["footer"], json!(["rows 2"]));
+
+    let out = run(&fake, &home, &list);
+    assert_eq!(
+        text(&out.stdout),
+        "name\tcount\nAuthorization: <redacted>\t5\nSecond\t7\n# rows 2\n"
+    );
+
+    let out = run(&fake, &home, &[&list[..], &["--raw"]].concat());
+    let doc: Value = serde_json::from_slice(&out.stdout).expect("--raw parses");
+    assert_eq!(
+        doc["events"][0],
+        json!({ "name": "Authorization: <redacted>", "count": 5 })
+    );
+    assert_eq!(doc["events"][1], events["events"][1]);
+
+    let out = run(&fake, &home, &["get", "/x"]);
+    let doc: Value = serde_json::from_slice(&out.stdout).expect("get parses");
+    assert_eq!(doc["events"][1], events["events"][1]);
+    assert_clean(&out, "something");
+}
+
+#[test]
+fn header_scrub_keeps_crashes_output_whole() {
+    let csv = format!(
+        "crash_group_id,crash_name,crash,os_name,app_version_name,app_build_number,crash_datetime,crash_id\n\
+         5550000,\"{HEADER_LIKE}\",\"java.lang.IllegalStateException: request failed\n\
+         Authorization: Bearer stack-secret\n\tat com.example.Net.call(Net.java:10)\",ios,2.4.0,240,2026-11-27 10:00:00,1\n"
+    );
+    let report = json!({ "total_rows": 1, "data": [{
+        "dimensions": [{ "id": "5550000", "name": HEADER_LIKE }],
+        "metrics": [9.0, 4.0],
+    }]});
+    for json_out in [false, true] {
+        let (home, tmp) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        let fake = Fake::start(vec![
+            Reply::json(200, &report),
+            Reply {
+                headers: vec![("Content-Type".into(), "text/csv".into())],
+                ..Reply::text(200, &csv)
+            },
+        ]);
+        let mut cmd = cli(&fake.url(), &home);
+        cmd.env("APPMETRICA_TEST_FAST_POLL", "1");
+        for var in ["TMPDIR", "TMP", "TEMP"] {
+            cmd.env(var, tmp.path());
+        }
+        cmd.args(["crashes", "--app", "1234567"]).args([
+            "--from",
+            "2026-11-24",
+            "--to",
+            "2026-11-30",
+        ]);
+        if json_out {
+            cmd.arg("--json");
+        }
+        let out = cmd.output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        assert_clean(&out, "something");
+        assert_clean(&out, "stack-secret");
+        let stdout = text(&out.stdout);
+        if json_out {
+            let doc: Value = serde_json::from_str(&stdout).expect("crashes --json parses");
+            assert_eq!(
+                doc["groups"]["rows"],
+                json!([["5550000", "Authorization: <redacted>", 9, 4, 1]])
+            );
+            let stack = doc["samples"][0]["stack"].as_str().unwrap();
+            assert!(stack.contains("Authorization: <redacted>\n"), "{stack}");
+            assert!(
+                stack.contains("at com.example.Net.call(Net.java:10)"),
+                "{stack}"
+            );
+            assert_eq!(doc["samples"][0]["os"], json!("ios"));
+        } else {
+            assert!(
+                stdout.starts_with(
+                    "id\tname\tcrashes\tdevices\tsamples\n5550000\tAuthorization: <redacted>\t9\t4\t1\n\n"
+                ),
+                "{stdout}"
+            );
+            assert!(stdout.contains("\nAuthorization: <redacted>\n"), "{stdout}");
+            assert!(
+                stdout.contains("at com.example.Net.call(Net.java:10)"),
+                "{stdout}"
+            );
+        }
+    }
+}

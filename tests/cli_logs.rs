@@ -986,7 +986,7 @@ fn unknown_table_lists_tables() {
     assert_eq!(code(&out), Some(2));
     assert_eq!(
         text(&out.stderr),
-        "error: usage: unknown Logs table `evnts`\nhint: tables: ad_revenue_events, clicks, crashes, deeplinks, ecommerce_events, errors, events, installations, postbacks, profiles_v2, push_tokens, revenue_events, sessions_starts\n"
+        "error: usage: unknown Logs table\nhint: tables: ad_revenue_events, clicks, crashes, deeplinks, ecommerce_events, errors, events, installations, postbacks, profiles_v2, push_tokens, revenue_events, sessions_starts\n"
     );
     assert!(fake.requests().is_empty());
 }

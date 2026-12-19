@@ -287,6 +287,34 @@ fn events_list_limit_and_truncation_footer() {
     );
 }
 
+/// `-q` drops the notes, never the warning that rows are missing (TSV and JSON).
+#[test]
+fn quiet_keeps_truncation_warning() {
+    let home = TempDir::new().unwrap();
+    let cut = json!({"events_info":{"events":["Purchase_"],"totals":200}});
+    let whole = json!({"events_info":{"events":["Purchase_"],"totals":1}});
+    let fake = Fake::start(vec![
+        Reply::json(200, &cut),
+        Reply::json(200, &cut),
+        Reply::json(200, &whole),
+        Reply::json(200, &whole),
+    ]);
+    let list = ["events-list", "--app", "1234567", "--limit", "1", "-q"];
+    let out = text(&run(&fake, &home, &list).stdout);
+    assert_eq!(out, "events\nPurchase_\n# rows 1 of 200 — add --limit\n");
+    let json_args = [&list[..], &["--json"]].concat();
+    let doc: Value = serde_json::from_slice(&run(&fake, &home, &json_args).stdout).unwrap();
+    assert_eq!(
+        doc["meta"]["footer"],
+        json!(["rows 1 of 200 — add --limit"])
+    );
+    // A complete list has nothing to warn about.
+    let out = text(&run(&fake, &home, &list).stdout);
+    assert_eq!(out, "events\nPurchase_\n");
+    let doc: Value = serde_json::from_slice(&run(&fake, &home, &json_args).stdout).unwrap();
+    assert_eq!(doc["meta"]["footer"], json!([]));
+}
+
 #[test]
 fn certs_path() {
     let home = TempDir::new().unwrap();

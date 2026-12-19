@@ -77,8 +77,8 @@ appmetrica-cli-rs crashes --app 1234567 --from 2026-11-24 --to 2026-11-30 --os i
 appmetrica-cli-rs report --app 1234567 -m ym:cr:crashes,ym:cr:crashDevices -d ym:cr:crashGroupName -f "ym:cr:operatingSystemInfo=='ios' AND ym:cr:appVersion=='2.4.0'" --sort -ym:cr:crashes --accuracy full
 ```
 
-Raw events to a file (create `tmp/` first, the CLI does not create directories, and check that
-git ignores it, see Rules):
+Raw events to a file (create `tmp/` first, the CLI does not create directories; the file is new
+and `tmp/` is git-ignored, see Rules):
 
 ```sh
 appmetrica-cli-rs logs events --app 1234567 --from "2026-12-10 07:00:00" --to "2026-12-10 15:10:00" --by receive --where event_name=Video_LoadFailed --fields event_name,event_json,event_datetime,os_name,app_build_number -o tmp/video-failed.csv
@@ -98,12 +98,15 @@ appmetrica-cli-rs report --app 1234567 -m ym:ge:users,ym:ge:devices -d ym:ge:app
   `--fresh`. When the `hint:` line prints a pinned `--from "…" --to "…"` (it does for relative
   dates such as `now`), use those in the re-run. Do not write polling loops. For a big export use
   `--wait 30m` in the background.
-- **Exports go to files** under the project's `tmp/` (`-o tmp/<name>.csv`) and stay out of
-  version control. Before writing one, run `git check-ignore -q tmp/<name>.csv`. If the project
-  is a git repo and the path is not ignored (exit 1), add `tmp/` to the repo's local exclude file
-  (`git rev-parse --git-path info/exclude`, normally `.git/info/exclude`) or ask the user. Never
-  `git add` an export. Analyse the file with your own tools and report what you found; do not
-  print export rows into the chat.
+- **Exports go to a new file in a git-ignored directory**: `-o tmp/<new-name>.csv` under the
+  project's `tmp/`, with a name that does not exist yet. Never write over an existing file: it
+  may be tracked. In a git repo run `git check-ignore -q tmp/<new-name>.csv` first. On exit 1
+  (not ignored) add the line `tmp/` to the local exclude file
+  (`git rev-parse --git-path info/exclude`) and run the check again. Exclude the directory, not
+  `*.csv`: an interrupted export leaves a `.part` file beside the target. If the check still
+  fails, stop and ask the user. Never `git add` an export.
+- Analyse the export with your own tools and report what you found; do not print export rows
+  into the chat.
 - **Device and profile identifiers never leave the machine**: `appmetrica_device_id`,
   `profile_id`, advertising ids and IP addresses are not pasted into issues, pull requests,
   chats or commit messages.
