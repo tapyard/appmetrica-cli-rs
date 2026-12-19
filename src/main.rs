@@ -132,6 +132,8 @@ fn clap_exit(e: &clap::Error, secrets: &[String]) -> ExitCode {
 
 fn main() -> ExitCode {
     let secrets = load_secrets();
+    // The same set for every scrub: `Client::redact` and the API error text read it too.
+    redact::set_known_secrets(secrets.clone());
     let cli = match Cli::try_parse_args() {
         Ok(cli) => cli,
         Err(e) => return clap_exit(&e, &secrets),

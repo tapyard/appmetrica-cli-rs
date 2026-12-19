@@ -376,6 +376,99 @@ fn header_scrub_keeps_crashes_output_whole() {
     }
 }
 
+fn csv_reply(body: &str) -> Reply {
+    Reply {
+        headers: vec![("Content-Type".into(), "text/csv".into())],
+        ..Reply::text(200, body)
+    }
+}
+
+/// The token in use comes from the environment; the stored one is masked as well in what the
+/// commands write to stderr themselves (a Logs warning, the Logs and Stream summaries).
+#[test]
+fn both_token_sources_are_masked_in_warnings_and_summaries() {
+    let stored = "stored-token-synthetic-0123456789";
+    let home = TempDir::new().unwrap();
+    std::fs::create_dir_all(config_dir(&home)).unwrap();
+    std::fs::write(
+        config_dir(&home).join("token.json"),
+        json!({ "access_token": stored }).to_string(),
+    )
+    .unwrap();
+    let dir = TempDir::new().unwrap();
+    // The stored token as the file name; the active one as a second mistaken field.
+    let target = dir.path().join(format!("{stored}.csv"));
+    let target = target.to_str().unwrap();
+    let fake = Fake::start(vec![
+        csv_reply("event_name\nPurchase_\n"),
+        csv_reply("event_name,event_timestamp\nPurchase_,1767225601\n"),
+    ]);
+
+    let out = run(
+        &fake,
+        &home,
+        &[
+            "logs",
+            "events",
+            "--app",
+            "1234567",
+            "--fields",
+            "event_name",
+            "--from",
+            "2026-12-01",
+            "--to",
+            "2026-12-01",
+            "--where",
+            &format!("{stored}=x"),
+            "--where",
+            &format!("{TOKEN}=y"),
+            "-o",
+            target,
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    let stderr = text(&out.stderr);
+    assert_eq!(
+        stderr
+            .matches("warning: <redacted> is not in the catalog")
+            .count(),
+        2,
+        "{stderr}"
+    );
+    assert!(stderr.contains("<redacted>.csv · "), "{stderr}");
+    assert_clean(&out, stored);
+    assert_clean(&out, TOKEN);
+    assert_eq!(
+        fake.requests()[0].header("authorization"),
+        Some("OAuth test-token-value")
+    );
+
+    let out = run(
+        &fake,
+        &home,
+        &[
+            "stream",
+            "download",
+            "--app",
+            "1234567",
+            "--type",
+            "event",
+            "--window",
+            "1767225600",
+            "-o",
+            target,
+        ],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("<redacted>.csv · "),
+        "{}",
+        text(&out.stderr)
+    );
+    assert_clean(&out, stored);
+    assert_clean(&out, TOKEN);
+}
+
 /// A value that could match JSON syntax is not a token: it is not masked (and not used), so
 /// the output stays valid JSON.
 #[test]

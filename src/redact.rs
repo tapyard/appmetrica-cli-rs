@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use serde_json::{Map, Value};
 
 const REDACTED: &str = "<redacted>";
@@ -107,6 +109,18 @@ fn decode_name(name: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+static KNOWN_SECRETS: OnceLock<Vec<String>> = OnceLock::new();
+
+/// Sets, once, the token values every scrub of this process masks: the environment token and
+/// the stored one, whichever of them a command ends up using.
+pub fn set_known_secrets(tokens: Vec<String>) {
+    let _ = KNOWN_SECRETS.set(tokens);
+}
+
+pub fn known_secrets() -> &'static [String] {
+    KNOWN_SECRETS.get().map_or(&[], Vec::as_slice)
+}
+
 /// Replaces every token of `tokens` in `s`. It touches nothing else, so serialized JSON and TSV
 /// keep their structure.
 pub fn scrub_tokens(s: &str, tokens: &[String]) -> String {
@@ -174,9 +188,15 @@ pub fn redact_text(s: &str, tokens: &[String]) -> String {
     redact_headers(&scrub_tokens(s, tokens))
 }
 
-/// `redact_text` for one token.
+/// `redact_text` for `token` and every known secret of the process: what a `Client` writes to
+/// stderr itself (warnings, summaries, errors) is masked for both token sources, not only for
+/// the token in use.
 pub fn redact_token(s: &str, token: &str) -> String {
-    redact_text(s, &[token.to_string()])
+    let mut tokens = vec![token.to_string()];
+    tokens.extend(known_secrets().iter().cloned());
+    // The longest first, in case one token is a part of another.
+    tokens.sort_by_key(|t| std::cmp::Reverse(t.len()));
+    redact_text(s, &tokens)
 }
 
 /// Keeps only the known, harmless fields of a management app object; non-objects pass through.
