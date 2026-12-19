@@ -230,7 +230,8 @@ fn parse_groups(body: &Value) -> Result<Vec<Group>, AppError> {
                 Value::String(s) => Some(s.clone()),
                 other => Some(other.to_string()),
             };
-            let id = text(&dim["id"]);
+            // An empty id is no id: the join and the JSON keys both use the name then.
+            let id = text(&dim["id"]).filter(|id| !id.is_empty());
             Ok(Group {
                 name: text(&dim["name"])
                     .or_else(|| id.clone())
@@ -315,7 +316,7 @@ fn attach_samples(
 /// (non-empty) name. An exact id always wins over a name, and a name shared by several id-less
 /// groups joins none.
 fn join(groups: &[Group], group_id: &str, name: &str) -> Option<usize> {
-    let id_less = |g: &Group| g.id.as_deref().is_none_or(str::is_empty);
+    let id_less = |g: &Group| g.id.is_none();
     if !group_id.is_empty()
         && let Some(i) = groups
             .iter()

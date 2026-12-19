@@ -205,6 +205,40 @@ fn id_match_beats_name_and_duplicate_names_join_nothing() {
 }
 
 #[test]
+fn empty_group_ids_are_keyed_by_name() {
+    let (home, tmp) = setup();
+    let fake = Fake::start(vec![
+        Reply::json(
+            200,
+            &json!({
+                "data": [
+                    { "dimensions": [{ "id": "", "name": "X" }], "metrics": [2.0, 1.0] },
+                    { "dimensions": [{ "id": "", "name": "Y" }], "metrics": [1.0, 1.0] },
+                ],
+                "total_rows": 2
+            }),
+        ),
+        export(
+            b"crash_group_id,crash_name,crash,os_name,app_version_name,app_build_number,crash_datetime,crash_id\n\
+              ,X,stack of X,android,2.4.0,240,2026-11-25 10:00:00,1\n\
+              ,Y,stack of Y,android,2.4.0,240,2026-11-25 11:00:00,2\n"
+                .to_vec(),
+        ),
+    ]);
+    let out = crashes(&fake, &home, &tmp, &["--json"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let mut keys: Vec<&str> = v["samples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["group"].as_str().unwrap())
+        .collect();
+    keys.sort();
+    assert_eq!(keys, ["X", "Y"]);
+}
+
+#[test]
 fn group_without_sample_listed() {
     let (home, tmp) = setup();
     let fake = Fake::start(vec![
