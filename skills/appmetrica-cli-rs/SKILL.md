@@ -100,11 +100,11 @@ appmetrica-cli-rs report --app 1234567 -m ym:ge:users,ym:ge:devices -d ym:ge:app
   `--wait 30m` in the background.
 - **Exports go to a new file in a git-ignored directory**: `-o tmp/<new-name>.csv` under the
   project's `tmp/`, with a name that does not exist yet. Never write over an existing file: it
-  may be tracked. In a git repo run `git check-ignore -q tmp/<new-name>.csv` first. On exit 1
-  (not ignored) add the line `tmp/` to the local exclude file
-  (`git rev-parse --git-path info/exclude`) and run the check again. Exclude the directory, not
-  `*.csv`: an interrupted export leaves a `.part` file beside the target. If the check still
-  fails, stop and ask the user. Never `git add` an export.
+  may be tracked. In a git repo run two checks first: `git check-ignore -q tmp/` (the
+  directory: an interrupted export leaves a `.part` file beside the target, which a `*.csv`
+  rule does not cover) and `git check-ignore -q tmp/<new-name>.csv`. If either exits 1, add the
+  line `tmp/` to the local exclude file (`git rev-parse --git-path info/exclude`) and run both
+  again. Both must exit 0; if not, stop and ask the user. Never `git add` an export.
 - Analyse the export with your own tools and report what you found; do not print export rows
   into the chat.
 - **Device and profile identifiers never leave the machine**: `appmetrica_device_id`,
