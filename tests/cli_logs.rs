@@ -300,6 +300,36 @@ fn huge_wait_is_a_usage_error() {
 }
 
 #[test]
+fn first_response_headers_bounded_by_the_budget() {
+    let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let fake = Fake::start(vec![body(200, csv(1)).delayed(4_000)]);
+    let target = dir.path().join("e.csv");
+    fs::write(&target, b"previous export\n").unwrap();
+    let started = std::time::Instant::now();
+    let out = logs(
+        &fake,
+        &home,
+        &[
+            &["events", "--wait", "1s"][..],
+            &DAY,
+            &["-o", path_arg(&target)],
+        ]
+        .concat(),
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(3));
+    assert_eq!(code(&out), Some(7), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).ends_with(
+            "error: network: no response within --wait 1s\nhint: run the same command again\n"
+        ),
+        "{}",
+        text(&out.stderr)
+    );
+    assert_eq!(fake.requests().len(), 1);
+    assert_eq!(fs::read(&target).unwrap(), b"previous export\n");
+}
+
+#[test]
 fn exit_6_hint_pins_relative_window() {
     let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
     let fake = Fake::start(vec![app(-18_000), wait()]);

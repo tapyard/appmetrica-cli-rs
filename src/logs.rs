@@ -237,10 +237,12 @@ pub fn export(
     let mut polls = 0;
     // `--fresh` holds until the server took the request (202) or answered it (200).
     let mut no_cache = req.fresh;
-    // The first request always goes out (also with --wait 0). A retry goes out only while budget
-    // is left, and its response headers must arrive within what is left (`within`); the body of
-    // an accepted 200 streams outside the budget.
-    let mut within = None;
+    // The first request always goes out; with --wait 0 it is a single unbounded probe. Otherwise
+    // every request's response headers must arrive within what is left of the budget (`within`),
+    // and a retry goes out only while budget is left; the body of an accepted 200 streams
+    // outside it. Known gap (after 0.1.0): ureq restarts that header timeout after a redirect;
+    // redirects stay ureq's, which drops `Authorization` on another host.
+    let mut within = (!req.wait.is_zero()).then_some(req.wait);
     let mut last: Option<Pending> = None;
     loop {
         let mut headers = vec![("Accept", "*/*".to_string())];
@@ -253,7 +255,13 @@ pub fn export(
             // The budget ran out while the server held back the headers: as the last answer.
             Ok(None) => {
                 return Err(last.take().map_or_else(
-                    || AppError::network("no response within the wait budget"),
+                    || {
+                        AppError::network(format!(
+                            "no response within --wait {}s",
+                            req.wait.as_secs()
+                        ))
+                        .with_hint(RERUN_HINT)
+                    },
                     |p| p.error(req, &window, polls + 1),
                 ));
             }
