@@ -301,18 +301,39 @@ fn attach_samples(
         if !keep {
             continue;
         }
-        // Never join on an empty key.
-        let found = groups.iter_mut().find(|g| match &g.id {
-            Some(id) => !id.is_empty() && *id == group_id,
-            None => !g.name.is_empty() && g.name == name,
-        });
-        if let Some(group) = found {
+        if let Some(i) = join(groups, &group_id, &name) {
+            let group = &mut groups[i];
             group.samples.push(sample);
             group.samples.sort_by(|a, b| b.datetime.cmp(&a.datetime));
             group.samples.truncate(limit);
         }
     }
     Ok(())
+}
+
+/// The group of a sample: the one with its (non-empty) id, else the only id-less group with its
+/// (non-empty) name. An exact id always wins over a name, and a name shared by several id-less
+/// groups joins none.
+fn join(groups: &[Group], group_id: &str, name: &str) -> Option<usize> {
+    let id_less = |g: &Group| g.id.as_deref().is_none_or(str::is_empty);
+    if !group_id.is_empty()
+        && let Some(i) = groups
+            .iter()
+            .position(|g| g.id.as_deref() == Some(group_id))
+    {
+        return Some(i);
+    }
+    if name.is_empty() {
+        return None;
+    }
+    let mut named = groups
+        .iter()
+        .enumerate()
+        .filter(|(_, g)| id_less(g) && g.name == name);
+    match (named.next(), named.next()) {
+        (Some((i, _)), None) => Some(i),
+        _ => None,
+    }
 }
 
 /// The crashing thread of a crash report: the lines before the first blank line after the first

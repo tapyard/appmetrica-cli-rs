@@ -161,6 +161,50 @@ fn joins_by_name_without_group_id() {
 }
 
 #[test]
+fn id_match_beats_name_and_duplicate_names_join_nothing() {
+    let (home, tmp) = setup();
+    // An id-less "X" comes first, then group 42 also named "X"; two id-less groups share "Y".
+    let fake = Fake::start(vec![
+        groups(&[
+            (None, "X", 3),
+            (Some(42), "X", 5),
+            (None, "Y", 2),
+            (None, "Y", 1),
+        ]),
+        export(
+            b"crash_group_id,crash_name,crash,os_name,app_version_name,app_build_number,crash_datetime,crash_id\n\
+              42,X,stack of 42,android,2.4.0,240,2026-11-25 10:00:00,1\n\
+              ,X,stack of id-less X,android,2.4.0,240,2026-11-25 11:00:00,2\n\
+              77,X,stack of unknown id,android,2.4.0,240,2026-11-25 12:00:00,3\n\
+              ,Y,stack of Y,android,2.4.0,240,2026-11-25 13:00:00,4\n"
+                .to_vec(),
+        ),
+    ]);
+    let out = crashes(&fake, &home, &tmp, &["--json"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let samples: Vec<usize> = v["groups"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r[4].as_u64().unwrap() as usize)
+        .collect();
+    // X: its own id-less row plus the row whose id 77 names no group; 42: its id; Y: ambiguous.
+    assert_eq!(samples, [2, 1, 0, 0]);
+    let by_group: Vec<(&str, &str)> = v["samples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["group"].as_str().unwrap(), s["stack"].as_str().unwrap()))
+        .collect();
+    assert!(by_group.contains(&("42", "stack of 42")), "{by_group:?}");
+    assert!(
+        !by_group.iter().any(|(_, st)| *st == "stack of Y"),
+        "{by_group:?}"
+    );
+}
+
+#[test]
 fn group_without_sample_listed() {
     let (home, tmp) = setup();
     let fake = Fake::start(vec![
