@@ -442,22 +442,14 @@ fn emit(
     )
 }
 
-/// `emit` for a generic list.
+/// `emit` for a generic list: a "rows N of M" truncation warning stays in the footer under `-q`.
 fn emit_list(
     ctx: &mut Ctx,
     global: &Global,
     raw: &serde_json::Value,
     more: Option<&str>,
 ) -> Result<(), AppError> {
-    emit_report(
-        ctx,
-        global,
-        raw,
-        Report {
-            table: mgmt::generic_table(raw, more),
-            warnings: vec![],
-        },
-    )
+    emit_report(ctx, global, raw, mgmt::generic_report(raw, more))
 }
 
 /// The body with `--raw`, else the table as TSV or JSON. `-q` drops the totals and the footer
@@ -748,7 +740,9 @@ fn auth_status(global: &Global, ctx: &mut Ctx) -> Result<(), AppError> {
     {
         eprintln_safe!("{warning}");
     }
-    Client::new(&settings, token).get_json(mgmt::APPS_PATH, &[])?;
+    let body = Client::new(&settings, token).get_json(mgmt::APPS_PATH, &[])?;
+    // A 200 that is not the app list (a gateway page as JSON) proves no access.
+    mgmt::apps_table(&body)?;
     print(ctx, "access: ok\n")
 }
 

@@ -5,6 +5,7 @@ use serde_json::{Map, Value};
 use crate::error::AppError;
 use crate::output::{Cell, Table};
 use crate::redact::allowlist_app;
+use crate::report::Report;
 
 pub const APPS_PATH: &str = "/management/v1/applications";
 pub const CATEGORIES_PATH: &str = "/management/v1/metadata/application/categories";
@@ -99,8 +100,9 @@ fn fields_table(object: &Value) -> Table {
 
 /// A list body: the rows of its one list (found through nested objects), or the body itself as
 /// one row. Columns are the union of item keys in first-seen order. When the API counts more
-/// rows than it returned, the footer says so and appends `more` (how to get the rest), if any.
-pub fn generic_table(body: &Value, more: Option<&str>) -> Table {
+/// rows than it returned, the footer says so and appends `more` (how to get the rest), if any;
+/// that item is also the report's warning, which stays under `-q`.
+pub fn generic_report(body: &Value, more: Option<&str>) -> Report {
     let (name, items, parent) = match find_list(body, "value", None) {
         Some(found) => found,
         None => ("value", std::slice::from_ref(body), None),
@@ -152,7 +154,12 @@ pub fn generic_table(body: &Value, more: Option<&str>) -> Table {
         (Some(total), None) => format!("rows {shown} of {total}"),
         (None, _) => format!("rows {shown}"),
     }];
-    table
+    let warnings = if total.is_some() {
+        table.footer.clone()
+    } else {
+        vec![]
+    };
+    Report { table, warnings }
 }
 
 type Found<'a> = (&'a str, &'a [Value], Option<&'a Map<String, Value>>);
@@ -180,6 +187,24 @@ fn find_list<'a>(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn generic_table(body: &Value, more: Option<&str>) -> Table {
+        generic_report(body, more).table
+    }
+
+    #[test]
+    fn generic_report_warns_only_when_rows_are_missing() {
+        let cut = json!({"events":[{"name":"a"}],"totals":200});
+        let report = generic_report(&cut, Some("add --limit"));
+        assert_eq!(report.warnings, ["rows 1 of 200 — add --limit"]);
+        assert_eq!(report.table.footer, report.warnings);
+        assert_eq!(generic_report(&cut, None).warnings, ["rows 1 of 200"]);
+
+        let whole = json!({"events":[{"name":"a"}],"totals":1});
+        let report = generic_report(&whole, Some("add --limit"));
+        assert!(report.warnings.is_empty());
+        assert_eq!(report.table.footer, ["rows 1"]);
+    }
 
     #[test]
     fn generic_table_walks_to_the_single_nested_list() {

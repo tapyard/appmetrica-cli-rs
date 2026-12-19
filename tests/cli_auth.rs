@@ -146,6 +146,38 @@ fn auth_set_empty_stdin_is_exit_2() {
     assert!(!config_dir(&home).join("token.json").exists());
 }
 
+/// A 200 that is not the app list (a gateway's JSON) is not proof of access.
+#[test]
+fn auth_status_checks_the_applications_array() {
+    let home = TempDir::new().unwrap();
+    for body in [
+        json!({"error": "denied"}),
+        json!({"applications": "none"}),
+        json!({"applications": [1]}),
+        json!([]),
+    ] {
+        let fake = Fake::start(vec![Reply::json(200, &body)]);
+        let out = cli(&fake.url(), &home)
+            .args(["auth", "status"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(7), "{body}");
+        assert!(!text(&out.stdout).contains("access: ok"), "{body}");
+        assert!(
+            text(&out.stderr).starts_with("error: network: unexpected response"),
+            "{body}: {}",
+            text(&out.stderr)
+        );
+    }
+    // No apps yet is still a valid answer.
+    let fake = Fake::start(vec![ok_apps()]);
+    cli(&fake.url(), &home)
+        .args(["auth", "status"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("access: ok\n"));
+}
+
 #[test]
 fn auth_status_never_prints_token() {
     let home = TempDir::new().unwrap();
