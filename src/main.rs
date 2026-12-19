@@ -7,8 +7,10 @@ mod error;
 mod logs;
 mod mgmt;
 mod output;
+mod push;
 mod redact;
 mod report;
+mod stream;
 
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
@@ -22,8 +24,10 @@ use crate::client::Client;
 use crate::config::Settings;
 use crate::error::AppError;
 use crate::output::{Cell, Mode, Table};
+use crate::push::PushCommand;
 use crate::redact::redact_token;
 use crate::report::Report;
+use crate::stream::StreamCommand;
 
 /// Everything printed on stdout is collected here and redacted before it is written. The one
 /// exception is a Logs export to `-o -`: its bytes are data and stream straight to stdout.
@@ -196,6 +200,61 @@ fn run(cli: Cli, ctx: &mut Ctx) -> Result<(), AppError> {
         }
         Command::Catalog(args) => catalog_command(ctx, &cli.global, args),
         Command::Guide(args) => print(ctx, guide(args.topic.as_deref())?),
+        Command::Stream { command } => {
+            let settings = settings(&cli.global)?;
+            let app = require_app(None, &settings)?;
+            let (path, table): (_, stream::BuildTable) = match command {
+                StreamCommand::Download(args) => {
+                    let out = stream::output(&args, cli.global.json, cli.global.raw)?;
+                    let client = ctx.client(&settings)?;
+                    if let Some(bytes) = stream::download(&client, app, &args, &out)? {
+                        let target = match &out {
+                            logs::Output::File(p) => p.display().to_string(),
+                            logs::Output::Stdout => "stdout".to_string(),
+                        };
+                        eprintln!(
+                            "{}",
+                            client.redact(&format!(
+                                "{target} · {bytes} bytes · window {}",
+                                args.window
+                            ))
+                        );
+                    }
+                    return Ok(());
+                }
+                StreamCommand::Status => (stream::status_path(app), stream::status_table),
+                StreamCommand::Settings => (stream::settings_path(app), stream::settings_table),
+            };
+            let body = ctx
+                .client(&settings)?
+                .get_json(&path, &[])
+                .map_err(stream::read_error)?;
+            emit(ctx, &cli.global, &body, table)
+        }
+        Command::Push { command } => {
+            let settings = settings(&cli.global)?;
+            let host = config::push_host()?;
+            let (body, table): (_, stream::BuildTable) = match command {
+                PushCommand::Groups => {
+                    let app = require_app(None, &settings)?;
+                    let body = ctx
+                        .client(&settings)?
+                        .with_base(&host)
+                        .get_json(push::GROUPS_PATH, &[("app_id", app.to_string())])
+                        .map_err(|e| push::read_error(e, "no such app on the Push API"))?;
+                    (body, |b| Ok(mgmt::generic_table(b, None)))
+                }
+                PushCommand::Status { transfer_id } => {
+                    let body = ctx
+                        .client(&settings)?
+                        .with_base(&host)
+                        .get_json(&push::status_path(transfer_id), &[])
+                        .map_err(|e| push::read_error(e, "no dispatch with this transfer id"))?;
+                    (body, push::status_table)
+                }
+            };
+            emit(ctx, &cli.global, &body, table)
+        }
         Command::Logs(args) => match args.command {
             Some(LogsCommand::Status) => {
                 let body = fetch(ctx, &cli.global, mgmt::LOGS_STATUS_PATH, &[])?;

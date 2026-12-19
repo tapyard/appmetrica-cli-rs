@@ -3,6 +3,9 @@ use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
+use crate::push::PushCommand;
+use crate::stream::StreamCommand;
+
 use crate::logs::{DateBy, Format};
 
 const MAIN_EXAMPLES: &str = "\
@@ -15,6 +18,8 @@ Examples:
   appmetrica-cli-rs catalog cr --grep version
   appmetrica-cli-rs guide filters
   appmetrica-cli-rs logs events --app 1234567 --from yesterday --to yesterday -o events.csv
+  appmetrica-cli-rs stream status --app 1234567
+  appmetrica-cli-rs push groups --app 1234567
   appmetrica-cli-rs get /management/v1/application/1234567
   appmetrica-cli-rs get /stat/v1/data --param ids=1234567 --param metrics=ym:ce:allEvents";
 
@@ -158,6 +163,25 @@ Examples:
   appmetrica-cli-rs guide
   appmetrica-cli-rs guide filters")]
     Guide(GuideArgs),
+    /// Data Stream: stream windows, one window's file, export settings
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs stream status --app 1234567
+  appmetrica-cli-rs stream download --app 1234567 --type event --window 1767225600 -o events.csv
+  appmetrica-cli-rs stream settings --app 1234567")]
+    Stream {
+        #[command(subcommand)]
+        command: StreamCommand,
+    },
+    /// Push API reads: push groups, dispatch status (host: APPMETRICA_PUSH_HOST or the default)
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs push groups --app 1234567
+  appmetrica-cli-rs push status 1234567")]
+    Push {
+        #[command(subcommand)]
+        command: PushCommand,
+    },
     /// Logs API: export a table's raw rows to a file, list queued exports, check availability
     #[command(after_help = logs_after_help())]
     Logs(LogsArgs),

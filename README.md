@@ -52,7 +52,8 @@ host = "https://api.appmetrica.yandex.ru"
 ```
 
 Precedence: flag, then environment (`APPMETRICA_APP`, `APPMETRICA_HOST`), then `config.toml`, then
-the default host `https://api.appmetrica.yandex.ru`. Proxies from `HTTPS_PROXY`/`ALL_PROXY`/
+the default host `https://api.appmetrica.yandex.ru`. The `push` commands use
+`APPMETRICA_PUSH_HOST`, else `https://push.api.appmetrica.yandex.net`. Proxies from `HTTPS_PROXY`/`ALL_PROXY`/
 `NO_PROXY` are followed; `APPMETRICA_NO_PROXY=1` bypasses them.
 
 ## Global flags
@@ -82,6 +83,11 @@ the default host `https://api.appmetrica.yandex.ru`. Proxies from `HTTPS_PROXY`/
 | `catalog logs [TABLE]` | offline | `appmetrica-cli-rs catalog logs events` |
 | `guide [TOPIC]` | offline | `appmetrica-cli-rs guide filters` |
 | `logs status` | `GET /management/v1/logsapi/status` | `appmetrica-cli-rs logs status` |
+| `stream status` | `GET /datastream/v1/application/{id}/status` | `appmetrica-cli-rs stream status --app 1234567` |
+| `stream download` | `GET /datastream/v1/application/{id}/data` | `appmetrica-cli-rs stream download --app 1234567 --type event --window 1767225600 -o events.csv` |
+| `stream settings` | `GET /management/v1/application/{id}/datastream/settings` | `appmetrica-cli-rs stream settings --app 1234567` |
+| `push groups` | `GET /push/v1/management/groups` (push host) | `appmetrica-cli-rs push groups --app 1234567` |
+| `push status <TRANSFER_ID>` | `GET /push/v1/status/{transferId}` (push host) | `appmetrica-cli-rs push status 1234567` |
 | `get <PATH>` | any GET | `appmetrica-cli-rs get /stat/v1/data --param ids=1234567 --param metrics=ym:ce:allEvents` |
 | `auth set\|status\|logout\|login` | — | `appmetrica-cli-rs auth status` |
 
@@ -95,6 +101,14 @@ sending, every id is looked up in the embedded catalog; a miss prints
 `warning: <id> is not in the catalog; nearest: <id>` on stderr and the request still goes out.
 When the API rejects an id, the error carries `hint: nearest: <id>`. `catalog` and `guide` work
 offline, without a token. `guide` covers ids, filters, recipes and exit codes.
+
+`stream` needs Data Stream turned on for the organization and configured for the app.
+`stream status` lists one row per 5-minute window; its `window` column is the value for
+`stream download --window`, and `--type` is the stream's data type (`event`, `crash`, …).
+`stream download` writes the window's file as sent (CSV or JSON, per `stream settings`) to
+`FILE.part` and renames it when complete; `-o -` writes to stdout. A 404 there means the window
+has no data. `push` talks to `https://push.api.appmetrica.yandex.net` (the only push name whose
+certificate matches), or to `APPMETRICA_PUSH_HOST` if set; `--host` does not apply to it.
 
 ## API coverage
 

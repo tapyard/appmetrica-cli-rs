@@ -5,6 +5,8 @@ use serde::Deserialize;
 use crate::error::AppError;
 
 pub const DEFAULT_HOST: &str = "https://api.appmetrica.yandex.ru";
+/// The only Push API name whose certificate matches (`.com`/`.ru` fail TLS).
+pub const DEFAULT_PUSH_HOST: &str = "https://push.api.appmetrica.yandex.net";
 const APP_DIR: &str = "appmetrica-cli-rs";
 
 /// Reads an environment variable; empty values count as unset.
@@ -130,6 +132,24 @@ impl Settings {
             no_proxy: env("APPMETRICA_NO_PROXY").as_deref() == Some("1"),
         })
     }
+}
+
+/// The Push API base: `APPMETRICA_PUSH_HOST`, else the default; checked like the API host.
+pub fn push_host_with(env: Env) -> Result<String, AppError> {
+    let host = non_empty(env, "APPMETRICA_PUSH_HOST")
+        .map(|h| h.trim().trim_end_matches('/').to_string())
+        .unwrap_or_else(|| DEFAULT_PUSH_HOST.to_string());
+    check_host(&host).map_err(|e| AppError {
+        hint: Some(format!(
+            "set APPMETRICA_PUSH_HOST to an https:// URL or unset it (default {DEFAULT_PUSH_HOST})"
+        )),
+        ..e
+    })?;
+    Ok(host)
+}
+
+pub fn push_host() -> Result<String, AppError> {
+    push_host_with(&process_env)
 }
 
 /// `https://` only, except `http://` to a loopback host (local tests and tunnels).
@@ -350,5 +370,18 @@ mod tests {
             config_dir_with(&env).unwrap(),
             PathBuf::from("/h/.config/appmetrica-cli-rs")
         );
+    }
+
+    #[test]
+    fn push_host_default_override_and_check() {
+        assert_eq!(push_host_with(&env_of(&[])).unwrap(), DEFAULT_PUSH_HOST);
+        assert_eq!(
+            push_host_with(&env_of(&[("APPMETRICA_PUSH_HOST", "http://127.0.0.1:9/")])).unwrap(),
+            "http://127.0.0.1:9"
+        );
+        let e = push_host_with(&env_of(&[("APPMETRICA_PUSH_HOST", "http://push.example")]))
+            .unwrap_err();
+        assert_eq!(e.kind.exit_code(), 2);
+        assert!(e.hint.unwrap().contains("APPMETRICA_PUSH_HOST"));
     }
 }
