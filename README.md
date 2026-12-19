@@ -33,6 +33,11 @@ The installers take the binary of the latest
 [GitHub Release](https://github.com/tapyard/appmetrica-cli-rs/releases) and put it in Cargo's bin
 directory (`~/.cargo/bin`, or `$CARGO_HOME/bin`). The Windows binary is not code-signed.
 
+The shell installer also writes an install receipt, `appmetrica-cli-rs-receipt.json`, into the
+CLI's config directory, and the installers may add Cargo's bin directory to `PATH` (the shell one
+through your shell profiles). To leave `PATH` alone, set `INSTALLER_NO_MODIFY_PATH=1` for the
+shell installer or `APPMETRICA_CLI_RS_NO_MODIFY_PATH=1` for the PowerShell one.
+
 With Rust 1.89 or newer, built from source:
 
 ```sh
@@ -59,12 +64,14 @@ token by hand:
    permission and the redirect URI `https://oauth.yandex.ru/verification_code`.
 2. Open `https://oauth.yandex.ru/authorize?response_type=token&client_id=<your client id>` in a
    browser, allow access and copy the token.
-3. Run `appmetrica-cli-rs auth set` and paste the token (it is read from stdin), or export
-   `APPMETRICA_TOKEN`. Never put the token on a command line.
+3. Run `appmetrica-cli-rs auth set` and paste the token (it is read from stdin; the input is
+   visible), or export `APPMETRICA_TOKEN`. To keep the token off the screen, save it to a file,
+   run `appmetrica-cli-rs auth set < token.txt` and delete the file. Never put the token on a
+   command line.
 
 ```sh
-appmetrica-cli-rs auth set               # reads one line from stdin, writes token.json (0600)
-appmetrica-cli-rs auth set < token.txt   # the same from a file
+appmetrica-cli-rs auth set               # reads one line from stdin (visible), writes token.json (0600)
+appmetrica-cli-rs auth set < token.txt   # the same from a file; delete the file afterwards
 appmetrica-cli-rs auth status            # source, scope, expiry, then checks access
 appmetrica-cli-rs auth logout            # deletes the token file
 appmetrica-cli-rs auth login             # the steps above

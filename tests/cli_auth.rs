@@ -242,6 +242,8 @@ fn auth_login_prints_manual_steps() {
         "https://oauth.yandex.ru/verification_code",
         "https://oauth.yandex.ru/authorize?response_type=token&client_id=<your client id>",
         "appmetrica-cli-rs auth set",
+        "the input is visible",
+        "appmetrica-cli-rs auth set < token.txt",
         "APPMETRICA_TOKEN",
         "Never put the token on a command line.",
     ] {

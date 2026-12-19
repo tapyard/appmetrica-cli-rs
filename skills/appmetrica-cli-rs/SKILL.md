@@ -39,8 +39,10 @@ still cannot find it after the install, call it by that full path.
 
 Run `appmetrica-cli-rs auth status`. Exit 0: go on. Exit 3 (no token, invalid token or no
 access): **stop and ask the user.** Tell them to run `appmetrica-cli-rs auth login` themselves to
-see the steps for getting a token, then `appmetrica-cli-rs auth set` (the token is pasted on
-stdin), or to set `APPMETRICA_TOKEN` in the environment.
+see the steps for getting a token, then `appmetrica-cli-rs auth set` and paste it (the input is
+visible; `appmetrica-cli-rs auth set < token.txt`, then deleting the file, keeps it off the
+screen), or to set `APPMETRICA_TOKEN` in the environment. Exit 7: the network or a proxy is in
+the way. Tell the user; do not retry in a loop.
 
 - Never fetch, create or paste a token yourself, and never put one on a command line.
 - Never read token files or `.env` files.
@@ -75,7 +77,8 @@ appmetrica-cli-rs crashes --app 1234567 --from 2026-11-24 --to 2026-11-30 --os i
 appmetrica-cli-rs report --app 1234567 -m ym:cr:crashes,ym:cr:crashDevices -d ym:cr:crashGroupName -f "ym:cr:operatingSystemInfo=='ios' AND ym:cr:appVersion=='2.4.0'" --sort -ym:cr:crashes --accuracy full
 ```
 
-Raw events to a file (create `tmp/` first; the CLI does not create directories):
+Raw events to a file (create `tmp/` first, the CLI does not create directories, and check that
+git ignores it, see Rules):
 
 ```sh
 appmetrica-cli-rs logs events --app 1234567 --from "2026-12-10 07:00:00" --to "2026-12-10 15:10:00" --by receive --where event_name=Video_LoadFailed --fields event_name,event_json,event_datetime,os_name,app_build_number -o tmp/video-failed.csv
@@ -91,18 +94,24 @@ appmetrica-cli-rs report --app 1234567 -m ym:ge:users,ym:ge:devices -d ym:ge:app
 
 - **Always pass `--app <id>`.** Project runbooks name the app ids. If the user names an app,
   find its id with `appmetrica-cli-rs apps`. If the id is still unknown, ask; never pick one.
-- **Exit 6 means the export is still being prepared: run the same command again**, with the same
-  arguments and without `--fresh`. Do not write polling loops. For a big export use `--wait 30m`
-  in the background.
-- **Exports go to files** under the project's `tmp/` (`-o tmp/<name>.csv`), outside version
-  control. Analyse the file with your own tools and report what you found; do not print export
-  rows into the chat.
+- **Exit 6 means the export is still being prepared: run the same command again**, without
+  `--fresh`. When the `hint:` line prints a pinned `--from "…" --to "…"` (it does for relative
+  dates such as `now`), use those in the re-run. Do not write polling loops. For a big export use
+  `--wait 30m` in the background.
+- **Exports go to files** under the project's `tmp/` (`-o tmp/<name>.csv`) and stay out of
+  version control. Before writing one, run `git check-ignore -q tmp/<name>.csv`. If the project
+  is a git repo and the path is not ignored (exit 1), add `tmp/` to the repo's local exclude file
+  (`git rev-parse --git-path info/exclude`, normally `.git/info/exclude`) or ask the user. Never
+  `git add` an export. Analyse the file with your own tools and report what you found; do not
+  print export rows into the chat.
 - **Device and profile identifiers never leave the machine**: `appmetrica_device_id`,
   `profile_id`, advertising ids and IP addresses are not pasted into issues, pull requests,
   chats or commit messages.
 - **Every number you report states the period, the app and the sampling or accuracy.** The `# `
-  footer line has them. `SAMPLED` in it means estimates: run again with `--accuracy full`.
-  `rows N of M` means rows are missing: page with `--offset`/`--limit`.
+  footer line has the period and the accuracy; the app is the `--app` you passed.
+  `SAMPLED share <x> — add --accuracy full` in it means estimates: run again with
+  `--accuracy full`. `rows A–B of M — add --offset/--limit` means rows are missing: page with
+  `--offset`/`--limit`. A plain `rows N of M` is a complete page.
 - **Read-only.** No write commands exist, so do not look for one. Do not call the API by hand
   either: `appmetrica-cli-rs get <path>` reaches any GET endpoint with the same token handling.
 - Exit codes: 0 ok, 2 usage, 3 no or invalid token / no access (ask the user), 4 the API

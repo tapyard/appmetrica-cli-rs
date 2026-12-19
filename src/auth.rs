@@ -227,7 +227,10 @@ Interactive login is not available in this version. To get a token by hand:
   2. Open https://oauth.yandex.ru/authorize?response_type=token&client_id=<your client id>
      in a browser, allow access and copy the token.
   3. Run: appmetrica-cli-rs auth set
-     and paste the token (read from stdin), or export APPMETRICA_TOKEN.
+     and paste the token (read from stdin; the input is visible), or export
+     APPMETRICA_TOKEN. To keep the token off the screen, save it to a file, run
+     appmetrica-cli-rs auth set < token.txt
+     and delete the file.
 Never put the token on a command line.
 ";
 
