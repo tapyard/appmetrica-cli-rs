@@ -26,10 +26,11 @@ Windows:
 powershell -ExecutionPolicy Bypass -c "irm https://github.com/tapyard/appmetrica-cli-rs/releases/latest/download/appmetrica-cli-rs-installer.ps1 | iex"
 ```
 
-Last resort, when the installer cannot be used (needs Rust 1.89 or newer):
+When the installer cannot be used: `cargo binstall appmetrica-cli-rs` if `cargo binstall` is
+already there, else, as the last resort (builds from source, needs Rust 1.89 or newer):
 
 ```sh
-cargo install --git https://github.com/tapyard/appmetrica-cli-rs --tag v0.1.0 --locked
+cargo install appmetrica-cli-rs --locked
 ```
 
 The binary lands in Cargo's bin directory (`~/.cargo/bin`, or `$CARGO_HOME/bin`). If your shell

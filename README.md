@@ -38,14 +38,19 @@ CLI's config directory, and the installers may add Cargo's bin directory to `PAT
 through your shell profiles). To leave `PATH` alone, set `INSTALLER_NO_MODIFY_PATH=1` for the
 shell installer or `APPMETRICA_CLI_RS_NO_MODIFY_PATH=1` for the PowerShell one.
 
-With Rust 1.89 or newer, built from source:
+From [crates.io](https://crates.io/crates/appmetrica-cli-rs), with
+[cargo-binstall](https://github.com/cargo-bins/cargo-binstall) (takes the same prebuilt binary
+from the GitHub Release):
 
 ```sh
-cargo install --git https://github.com/tapyard/appmetrica-cli-rs --tag v0.1.0 --locked
+cargo binstall appmetrica-cli-rs
 ```
 
-The crate is not on crates.io yet; `cargo binstall appmetrica-cli-rs` and
-`cargo install appmetrica-cli-rs --locked` will work once it is published.
+Or built from source with Rust 1.89 or newer:
+
+```sh
+cargo install appmetrica-cli-rs --locked
+```
 
 Check the install with `appmetrica-cli-rs --version`.
 

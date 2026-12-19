@@ -88,7 +88,8 @@ fn install_lines_shared() {
     for line in [
         "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/tapyard/appmetrica-cli-rs/releases/latest/download/appmetrica-cli-rs-installer.sh | sh",
         "powershell -ExecutionPolicy Bypass -c \"irm https://github.com/tapyard/appmetrica-cli-rs/releases/latest/download/appmetrica-cli-rs-installer.ps1 | iex\"",
-        "cargo install --git https://github.com/tapyard/appmetrica-cli-rs --tag v0.1.0 --locked",
+        "cargo binstall appmetrica-cli-rs",
+        "cargo install appmetrica-cli-rs --locked",
     ] {
         for (name, text) in docs {
             assert!(text.contains(line), "{name} lacks: {line}");

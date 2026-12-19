@@ -109,8 +109,9 @@ appmetrica-cli-rs catalog cr --grep version
   `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/tapyard/appmetrica-cli-rs/releases/latest/download/appmetrica-cli-rs-installer.sh | sh`
 - Windows:
   `powershell -ExecutionPolicy Bypass -c "irm https://github.com/tapyard/appmetrica-cli-rs/releases/latest/download/appmetrica-cli-rs-installer.ps1 | iex"`
-- With Rust 1.89 or newer, when an installer cannot be used:
-  `cargo install --git https://github.com/tapyard/appmetrica-cli-rs --tag v0.1.0 --locked`
+- When an installer cannot be used, from crates.io: `cargo binstall appmetrica-cli-rs`
+  (prebuilt, needs cargo-binstall), or with Rust 1.89 or newer:
+  `cargo install appmetrica-cli-rs --locked`
 - The installers put the prebuilt binary of the latest release in Cargo's bin directory
   (`~/.cargo/bin`, or `$CARGO_HOME/bin`). Check: `appmetrica-cli-rs --version`.
 - Token: `appmetrica-cli-rs auth set` reads it from stdin into a file (best on your own
