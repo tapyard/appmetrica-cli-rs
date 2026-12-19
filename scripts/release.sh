@@ -65,17 +65,22 @@ if [ "$mode" = publish ]; then
   [ "$(remote_tag_commit)" = "$head" ] || die "$tag is not on origin at HEAD"
   grep -qs '^CARGO_REGISTRY_TOKEN=.' .env ||
     die "no CARGO_REGISTRY_TOKEN in .env (hint: add a line CARGO_REGISTRY_TOKEN=<crates.io token> to the gitignored .env)"
-  run cargo publish --dry-run --locked
-  # The upload must package exactly the commit the dry run built and the tag names.
-  clean
-  [ "$(git rev-parse HEAD)" = "$head" ] || die "HEAD moved during the dry run"
-  [ "$(git rev-parse "$tag^{commit}")" = "$head" ] || die "$tag moved during the dry run"
+  env_file="$PWD/.env"
+  # Both cargo steps run in a private detached checkout of the verified commit, so a commit or
+  # edit in this checkout meanwhile cannot change what is uploaded. Nothing private is copied.
+  pinned_dir="$(mktemp -d)"
+  pinned="$pinned_dir/appmetrica-cli-rs"
+  trap 'git worktree remove --force "$pinned" >/dev/null 2>&1; rm -rf "$pinned_dir"' EXIT
+  git worktree add -q --detach "$pinned" "$head"
+  (cd "$pinned" && run cargo publish --dry-run --locked)
   [ "$(remote_tag_commit)" = "$head" ] || die "$tag on origin moved during the dry run"
+  [ "$(git -C "$pinned" rev-parse HEAD)" = "$head" ] || die "the pinned checkout moved during the dry run"
+  [ -z "$(git -C "$pinned" status --porcelain)" ] || die "the pinned checkout is not clean"
   # Tracing would print the token; it stays off to the end of the script.
   { set +x; } 2>/dev/null
   # The dry run just built this commit; --no-verify keeps the token away from every build script.
-  note "\$ cargo publish --locked --no-verify (CARGO_REGISTRY_TOKEN from .env)"
-  CARGO_REGISTRY_TOKEN="$(sed -n 's/^CARGO_REGISTRY_TOKEN=//p' .env | head -1)" cargo publish --locked --no-verify
+  note "\$ cargo publish --locked --no-verify (in $pinned at $head; CARGO_REGISTRY_TOKEN from .env)"
+  (cd "$pinned" && CARGO_REGISTRY_TOKEN="$(sed -n 's/^CARGO_REGISTRY_TOKEN=//p' "$env_file" | head -1)" cargo publish --locked --no-verify)
   note "published appmetrica-cli-rs $version on crates.io"
   exit 0
 fi
