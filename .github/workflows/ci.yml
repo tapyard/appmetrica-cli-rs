@@ -81,3 +81,13 @@ jobs:
           grep -qx "cargo-dist-version = \"${DIST_VERSION}\"" dist-workspace.toml
       - name: dist plan (fails if release.yml is stale)
         run: ./dist plan --tag "v$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')"
+
+  release-script:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The test pushes the cloned history into a bare repo; a shallow clone cannot.
+          fetch-depth: 0
+      - run: bash -n scripts/release.sh && bash -n scripts/test-release.sh
+      - run: scripts/test-release.sh
