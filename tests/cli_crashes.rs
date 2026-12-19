@@ -443,6 +443,35 @@ fn relative_dates_resolve_once_and_202_hint() {
 }
 
 #[test]
+fn cut_export_hint_pins_the_period_without_fresh() {
+    let (home, tmp) = setup();
+    let mut app = r#gen::app(1);
+    app["application"]["time_zone_offset"] = json!(10_800);
+    let data = r#gen::crashes_csv(2, 2, 2, 3);
+    let half = data.len() / 2;
+    let fake = Fake::start(vec![
+        Reply::json(200, &app),
+        report_of(&[group(0, 5)]),
+        Reply {
+            cut_after: Some(half),
+            ..export(data)
+        },
+    ]);
+    let out = cli(&fake.url(), &home)
+        .env("APPMETRICA_TEST_FAST_POLL", "1")
+        .env("APPMETRICA_TEST_NOW", "2026-12-19T22:37:15Z")
+        .env("TMPDIR", tmp.path())
+        .args(["crashes", "--app", APP, "--fresh"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(7), "{}", text(&out.stderr));
+    assert!(out.stdout.is_empty());
+    assert!(text(&out.stderr).ends_with(
+        "hint: the server keeps the file for 24 h — run the same command again without --fresh (or pin the period: --from 2026-12-13 --to 2026-12-19)\n"
+    ), "{}", text(&out.stderr));
+}
+
+#[test]
 fn bad_dates_limit_and_missing_columns() {
     let (home, tmp) = setup();
     let fake = Fake::start(vec![

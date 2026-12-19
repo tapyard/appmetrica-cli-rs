@@ -367,11 +367,112 @@ fn cut_stream_leaves_no_final_file() {
         "{err}"
     );
     assert!(
-        err.ends_with("hint: run the same command again — the server keeps the file for 24 h\n")
+        err.ends_with("hint: the server keeps the file for 24 h — run the same command again\n"),
+        "{err}"
     );
     assert_eq!(fake.requests().len(), 1, "a cut body is not retried");
     assert!(!target.exists());
     assert_no_part(dir.path());
+}
+
+#[test]
+fn non_export_200_keeps_existing_file() {
+    let html = "<!DOCTYPE html><html><body>Sign in</body></html>";
+    let cases: Vec<(&str, Reply)> = vec![
+        (
+            "csv",
+            Reply::text(200, html).header("Content-Type", "text/html; charset=utf-8"),
+        ),
+        // A page labelled as CSV: caught by its first bytes.
+        ("csv", body(200, format!("\u{feff}\n  {html}").into_bytes())),
+        (
+            "json",
+            Reply::json(200, &json!({"message": "Sign in first"})),
+        ),
+        (
+            "json",
+            Reply::text(200, html).header("Content-Type", "application/xhtml+xml"),
+        ),
+    ];
+    for (format, reply) in cases {
+        let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        let target = dir.path().join("e.out");
+        fs::write(&target, b"previous export\n").unwrap();
+        let fake = Fake::start(vec![reply]);
+        let out = logs(
+            &fake,
+            &home,
+            &[
+                &["events", "--format", format][..],
+                &DAY,
+                &["-o", path_arg(&target)],
+            ]
+            .concat(),
+        );
+        let err = text(&out.stderr);
+        assert_eq!(code(&out), Some(7), "{err}");
+        assert!(err.contains("unexpected response"), "{err}");
+        assert!(!err.contains("Sign in"), "the body is not echoed: {err}");
+        assert_eq!(fs::read(&target).unwrap(), b"previous export\n");
+        assert_no_part(dir.path());
+    }
+}
+
+#[test]
+fn valid_exports_stay_verbatim() {
+    let json_body = br#"{"data":[{"event_name":"Video_Load"},{"event_name":"Purchase_"}]}"#;
+    for (format, reply, data) in [
+        ("csv", body(200, csv(3)), csv(3)),
+        (
+            "json",
+            Reply {
+                body: json_body.to_vec(),
+                ..Reply::json(200, &json!({}))
+            },
+            json_body.to_vec(),
+        ),
+    ] {
+        let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        let target = dir.path().join("e.out");
+        fs::write(&target, b"previous export\n").unwrap();
+        let fake = Fake::start(vec![reply]);
+        let out = logs(
+            &fake,
+            &home,
+            &[
+                &["events", "--format", format][..],
+                &DAY,
+                &["-o", path_arg(&target)],
+            ]
+            .concat(),
+        );
+        assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
+        assert_eq!(fs::read(&target).unwrap(), data);
+    }
+}
+
+#[test]
+fn cut_hint_drops_fresh_and_pins_relative_window() {
+    let home = TempDir::new().unwrap();
+    let data = csv(50);
+    let half = data.len() / 2;
+    let fake = Fake::start(vec![
+        app(-18_000),
+        Reply {
+            cut_after: Some(half),
+            ..body(200, data)
+        },
+    ]);
+    let out = logs_env(
+        &fake,
+        &home,
+        &[("APPMETRICA_TEST_NOW", "2026-12-19T03:05:59Z")],
+        &["events", "--from", "yesterday", "--fresh", "-o", "-"],
+    );
+    assert_eq!(code(&out), Some(7), "{}", text(&out.stderr));
+    assert!(text(&out.stderr).ends_with(
+        "hint: the server keeps the file for 24 h — run the same command again without --fresh (or pin the window: --from \"2026-12-17 00:00:00\" --to \"2026-12-18 22:00:00\")\n"
+    ), "{}", text(&out.stderr));
 }
 
 #[test]

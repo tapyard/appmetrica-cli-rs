@@ -159,8 +159,8 @@ pub fn download(
     let status = response.status;
     match status {
         200 => {
-            let written =
-                logs::write_stream(&mut response.body(), out, Count::Nothing).map_err(cut_hint)?;
+            let mut body = logs::checked_body(&mut response).map_err(cut_hint)?;
+            let written = logs::write_stream(&mut body, out, Count::Nothing).map_err(cut_hint)?;
             Ok((!written.closed_early).then_some(written.bytes))
         }
         401 | 403 => {

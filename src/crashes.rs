@@ -128,11 +128,15 @@ pub fn run(
     written.map_err(|e| AppError::usage(format!("cannot write output: {}", e.kind())))
 }
 
-/// The export's error as `crashes` reports it: exit 6 with relative dates also pins the resolved
-/// period; a local write failure names the temp directory (removed on exit, so nothing is kept)
+/// The export's error as `crashes` reports it: exit 6 or a cut download with relative dates
+/// also pins the resolved period; a local write failure names the temp directory (removed on exit, so nothing is kept)
 /// instead of an output path the command does not have.
 fn export_error(e: AppError, args: &CrashArgs, (from, to): (&str, &str), dir: &Path) -> AppError {
-    if e.kind == ErrorKind::Preparing && is_relative(&args.from, &args.to) {
+    let cut = e.kind == ErrorKind::Network
+        && e.hint
+            .as_deref()
+            .is_some_and(|h| h.starts_with(logs::CUT_HINT));
+    if (e.kind == ErrorKind::Preparing || cut) && is_relative(&args.from, &args.to) {
         // The same relative dates may name other days on a later re-run.
         let hint = e.hint.clone().unwrap_or_default();
         return e.with_hint(format!(

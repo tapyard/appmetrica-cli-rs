@@ -18,7 +18,7 @@ use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Vis
 use serde_json::Value;
 
 use crate::catalog;
-use crate::client::{Client, excerpt};
+use crate::client::{Client, RawResponse, excerpt};
 use crate::error::{AppError, ErrorKind};
 use crate::mgmt;
 use crate::output::{Cell, Table};
@@ -42,7 +42,8 @@ const SERVER_KEEPS: TimeDelta = TimeDelta::hours(24);
 const HEAD_CELL_CHARS: usize = 200;
 const TIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
 const RERUN_HINT: &str = "run the same command again";
-const CUT_HINT: &str = "run the same command again — the server keeps the file for 24 h";
+/// Starts the hint of a cut download (`crashes` recognises it to pin its period).
+pub const CUT_HINT: &str = "the server keeps the file for 24 h — ";
 /// Request parameters the CLI sends itself, with the flag that sets them.
 const RESERVED: [(&str, &str); 8] = [
     ("application_id", "--app"),
@@ -140,6 +141,45 @@ impl ExportResult {
     }
 }
 
+/// How many leading bytes `checked_body` looks at.
+const SNIFF_BYTES: u64 = 64;
+
+/// The body of a 200, unless it is clearly not an export (a sign-in or error page from the
+/// server or a proxy): an HTML or XML Content-Type, or a body that starts with `<` (no CSV
+/// header or JSON value does). Rejected before anything is written, so an existing output file
+/// stays; an accepted body is passed on byte for byte.
+pub fn checked_body(response: &mut RawResponse) -> Result<impl Read + '_, AppError> {
+    let not_export = |what: String| {
+        AppError::network(format!("unexpected response (HTTP 200 with {what}, not an export)"))
+            .with_hint("a server or proxy page came instead of the data; check --host and proxy settings, then run the command again")
+    };
+    if let Some(kind) = response.header("Content-Type") {
+        let kind: String = kind
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || "/+.-".contains(*c))
+            .collect();
+        if kind.contains("html") || kind.ends_with("/xml") || kind.ends_with("+xml") {
+            return Err(not_export(format!("Content-Type {kind}")));
+        }
+    }
+    let mut body = response.body();
+    let mut head = Vec::new();
+    (&mut body)
+        .take(SNIFF_BYTES)
+        .read_to_end(&mut head)
+        .map_err(|e| AppError::network(format!("the export body was cut: {e}")))?;
+    let start = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&head);
+    if start.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'<') {
+        return Err(not_export("a markup page".to_string()));
+    }
+    Ok(io::Cursor::new(head).chain(body))
+}
+
 /// What `write_stream` counts while it writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Count {
@@ -228,13 +268,16 @@ pub fn export(
                         Format::Csv => Count::CsvRows,
                         Format::Json => Count::JsonRows,
                     };
-                    let written = write_stream(&mut response.body(), &out, count).map_err(|e| {
+                    // A cut body: re-run for the same prepared file (no --fresh, pinned window).
+                    let cut = |e: AppError| {
                         if e.kind == ErrorKind::Network && e.hint.is_none() {
-                            e.with_hint(CUT_HINT)
+                            e.with_hint(rerun_hint(CUT_HINT, req, &window))
                         } else {
                             e
                         }
-                    })?;
+                    };
+                    let mut body = checked_body(&mut response).map_err(cut)?;
+                    let written = write_stream(&mut body, &out, count).map_err(cut)?;
                     return Ok(ExportResult {
                         path: match out {
                             Output::File(p) => Some(p),
@@ -316,17 +359,8 @@ impl Pending {
         let waited = format!("{}s", req.wait.as_secs());
         match self {
             Pending::Preparing => {
-                // A re-run with --fresh would ask for yet another new file.
-                let without = if req.fresh { " without --fresh" } else { "" };
-                let mut hint = format!("still preparing — {RERUN_HINT}{without}");
-                if window.relative {
-                    hint.push_str(&format!(
-                        " (or pin the window: --from \"{}\" --to \"{}\")",
-                        window.since, window.until
-                    ));
-                }
                 AppError::preparing(format!("the export is not ready after {waited}"))
-                    .with_hint(hint)
+                    .with_hint(rerun_hint("still preparing — ", req, window))
             }
             Pending::Queue(status) => AppError::quota(format!(
                 "HTTP {status}: the queue of 3 Logs exports per app is full (waited {waited})"
@@ -342,6 +376,21 @@ impl Pending {
             Pending::Network(message) => AppError::network(message).with_hint(RERUN_HINT),
         }
     }
+}
+
+/// `<what>run the same command again`, for the same server file: without `--fresh` (it would
+/// ask for yet another new file), and with the resolved window when a date was relative (a
+/// later re-run may resolve to another one).
+fn rerun_hint(what: &str, req: &ExportReq, window: &Window) -> String {
+    let without = if req.fresh { " without --fresh" } else { "" };
+    let mut hint = format!("{what}{RERUN_HINT}{without}");
+    if window.relative {
+        hint.push_str(&format!(
+            " (or pin the window: --from \"{}\" --to \"{}\")",
+            window.since, window.until
+        ));
+    }
+    hint
 }
 
 /// Wall time, except under the test-only `APPMETRICA_TEST_FAST_POLL=1`: each sleep lasts a
@@ -999,15 +1048,17 @@ impl<'de> Deserialize<'de> for JsonRows {
                 f.write_str("an object with a `data` array")
             }
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<JsonRows, A::Error> {
-                let mut rows = 0;
+                let mut rows = None;
                 while let Some(key) = map.next_key::<String>()? {
                     if key == "data" {
-                        rows = map.next_value::<RowList>()?.0;
+                        rows = Some(map.next_value::<RowList>()?.0);
                     } else {
                         map.next_value::<IgnoredAny>()?;
                     }
                 }
-                Ok(JsonRows(rows))
+                // An object without rows (e.g. only a message) is not an export.
+                rows.map(JsonRows)
+                    .ok_or_else(|| serde::de::Error::custom("no `data` array"))
             }
             fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<JsonRows, A::Error> {
                 RowList::count(seq).map(|n| JsonRows(n.0))

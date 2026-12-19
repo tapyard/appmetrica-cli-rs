@@ -193,6 +193,44 @@ fn stream_download_cut_body_removes_part() {
 }
 
 #[test]
+fn stream_download_page_keeps_existing_file() {
+    let html = "<html><body>Sign in</body></html>";
+    for reply in [
+        Reply::text(200, html).header("Content-Type", "text/html"),
+        data(html.as_bytes()),
+    ] {
+        let fake = Fake::start(vec![reply]);
+        let home = TempDir::new().unwrap();
+        let dir = TempDir::new().unwrap();
+        let file = dir.path().join("w.csv");
+        fs::write(&file, b"previous window\n").unwrap();
+        let out = run(
+            &fake,
+            &home,
+            &[],
+            &[
+                "stream",
+                "download",
+                "--app",
+                APP,
+                "--type",
+                "event",
+                "--window",
+                "1",
+                "-o",
+                file.to_str().unwrap(),
+            ],
+        );
+        let err = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(7), "{err}");
+        assert!(err.contains("unexpected response"), "{err}");
+        assert!(!err.contains("Sign in"), "{err}");
+        assert_eq!(fs::read(&file).unwrap(), b"previous window\n");
+        assert_eq!(names(&dir), ["w.csv"]);
+    }
+}
+
+#[test]
 fn stream_download_rejects_bad_type_and_output_before_request() {
     let fake = Fake::start(vec![]);
     let home = TempDir::new().unwrap();
