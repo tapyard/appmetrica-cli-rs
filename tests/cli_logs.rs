@@ -1177,3 +1177,39 @@ fn profiles_params_are_not_counted_as_filters() {
         text(&out.stderr)
     );
 }
+
+#[test]
+fn recent_past_window_refuses_files_built_before_its_end() {
+    let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let target = dir.path().join("e.csv");
+    let fake = Fake::start(vec![body(200, csv(1)), body(200, csv(1))]);
+    // Yesterday's window, the next day at 16:00 UTC: it ended everywhere at 11:59:59 UTC, so
+    // only a file built since then (4 h 1 s) is acceptable.
+    let args = [
+        "events",
+        "--from",
+        "2026-12-18",
+        "--to",
+        "2026-12-18",
+        "-o",
+        path_arg(&target),
+    ];
+    let out = logs_env(
+        &fake,
+        &home,
+        &[("APPMETRICA_TEST_NOW", "2026-12-19T16:00:00Z")],
+        &args,
+    );
+    assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
+    // Two days later the server's 24 h retention guarantees that: no header.
+    let out = logs_env(
+        &fake,
+        &home,
+        &[("APPMETRICA_TEST_NOW", "2026-12-21T00:00:00Z")],
+        &args,
+    );
+    assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
+    let reqs = fake.requests();
+    assert_eq!(reqs[0].header("cache-control"), Some("max-age=14401"));
+    assert_eq!(reqs[1].header("cache-control"), None);
+}

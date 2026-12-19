@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::cli::{PageArgs, QueryArgs};
 use crate::client::Client;
-use crate::error::AppError;
+use crate::error::{AppError, ErrorKind};
 use crate::logs::{self, DateBy, ExportReq, Format, Output};
 use crate::output::{self, Cell, Mode, Table};
 use crate::report;
@@ -106,8 +106,8 @@ pub fn run(
         table: "crashes".to_string(),
         fields: FIELDS.iter().map(|f| f.to_string()).collect(),
         limit: None,
-        from: Some(from),
-        to: Some(to),
+        from: Some(from.clone()),
+        to: Some(to.clone()),
         by: DateBy::Create,
         wheres: server_where(args).into_iter().collect(),
         format: Format::Csv,
@@ -115,7 +115,26 @@ pub fn run(
         fresh: args.fresh,
         wait: args.wait,
     };
-    logs::export(client, &req, Output::File(temp.file()), progress)?;
+    logs::export(client, &req, Output::File(temp.file()), progress).map_err(|e| {
+        if e.kind == ErrorKind::Preparing && is_relative(&args.from, &args.to) {
+            // The same relative dates may name other days on a later re-run.
+            let hint = e.hint.clone().unwrap_or_default();
+            e.with_hint(format!("{hint} (or pin the period: --from {from} --to {to})"))
+        } else if e.message.starts_with("cannot write ") || e.message.starts_with("cannot replace ")
+        {
+            // The export lives in a private temp dir that is removed on exit: nothing is kept.
+            AppError::network(format!(
+                "cannot write the export into the temp directory {}: {}",
+                temp.0.display(),
+                e.message.split(';').next().unwrap_or_default()
+            ))
+            .with_hint(
+                "free disk space there or point TMPDIR (TEMP on Windows) elsewhere, then run the command again",
+            )
+        } else {
+            e
+        }
+    })?;
     attach_samples(&temp.file(), &mut groups, args)?;
     drop(temp);
     let lines = usize::try_from(args.stack_lines).unwrap_or(usize::MAX);
@@ -125,6 +144,13 @@ pub fn run(
         render_tsv(&groups, lines, out)
     };
     written.map_err(|e| AppError::usage(format!("cannot write output: {}", e.kind())))
+}
+
+/// Whether a date form depends on the day it runs (anything but `YYYY-MM-DD`).
+fn is_relative(from: &str, to: &str) -> bool {
+    [from, to]
+        .iter()
+        .any(|d| chrono::NaiveDate::parse_from_str(d.trim(), "%Y-%m-%d").is_err())
 }
 
 /// `/stat/v1/data` for the top groups, with `--os`/`--version`/`--build` as report filters.

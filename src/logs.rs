@@ -1,12 +1,14 @@
 //! Logs API exports: one engine for `logs <table>` and `crashes`. It sends the same GET until the
-//! file is ready, then streams the body to `<FILE>.part` (renamed when complete) or to stdout.
+//! file is ready, then streams the body to a temporary `<FILE>.<id>.part` (renamed to `<FILE>`
+//! when complete) or to stdout.
 //! Export bodies are data and are written verbatim (no secrets filter, no token pass).
 
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Days, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, Timelike, Utc};
 use clap::ValueEnum;
@@ -28,8 +30,13 @@ const BACKOFF: [Duration; 4] = [
     Duration::from_secs(20),
     Duration::from_secs(30),
 ];
-/// The server reuses a file of a rolling window (ending now) built at most this long ago.
+/// The server reuses a file of a window that may still be open built at most this long ago.
 const MAX_AGE: &str = "max-age=600";
+/// How far app-local time can lag UTC (UTC−12:00): a window has ended everywhere only this long
+/// after its `date_until` read as UTC.
+const LATEST_ZONE_LAG: TimeDelta = TimeDelta::hours(12);
+/// How long the server keeps a prepared file.
+const SERVER_KEEPS: TimeDelta = TimeDelta::hours(24);
 const HEAD_CELL_CHARS: usize = 200;
 const TIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
 const RERUN_HINT: &str = "run the same command again";
@@ -166,7 +173,7 @@ pub fn export(
     }
     check_output(&out)?;
     let window = window(client, req, &rules)?;
-    let rolling = window.as_ref().is_some_and(|w| w.rolling);
+    let cache = window.as_ref().and_then(|w| w.cache.clone());
     let mut query: Vec<(&str, String)> = vec![("application_id", req.app.to_string())];
     if let Some(w) = &window {
         query.push(("date_since", w.since.clone()));
@@ -196,8 +203,8 @@ pub fn export(
         // A past window reuses the last file the server built (no header at all).
         if no_cache {
             headers.push(("Cache-Control", "no-cache".to_string()));
-        } else if rolling {
-            headers.push(("Cache-Control", MAX_AGE.to_string()));
+        } else if let Some(cache) = &cache {
+            headers.push(("Cache-Control", cache.clone()));
         }
         let pending = match client.get_raw(&path, &query, &headers) {
             Err(e) if e.kind == ErrorKind::Network => Pending::Network(e.message),
@@ -522,8 +529,8 @@ pub fn check_output(out: &Output) -> Result<(), AppError> {
 struct Window {
     since: String,
     until: String,
-    /// The end came from `now`/`today` (a rolling window).
-    rolling: bool,
+    /// `Cache-Control` for the polls (see `cache_control`); `None` reuses the server's last file.
+    cache: Option<String>,
     /// Some date was relative, so a re-run later may resolve to another window.
     relative: bool,
 }
@@ -542,17 +549,37 @@ fn window(client: &Client, req: &ExportReq, rules: &Rules) -> Result<Option<Wind
     };
     let now = now();
     let (since, until) = resolve_window(from, to, offset, now)?;
-    // An absolute end that may still be today somewhere (app-local time is at most 14 h behind
-    // UTC) is not a past window either: ask for a file at most 10 minutes old.
-    let recent = (now.naive_utc() - TimeDelta::hours(14))
-        .format(TIME_FORMAT)
-        .to_string();
+    let until_at = NaiveDateTime::parse_from_str(&until, TIME_FORMAT)
+        .map_err(|_| AppError::usage(format!("--to resolves to an invalid time {until}")))?;
     Ok(Some(Window {
-        rolling: matches!(end, When::Today | When::Now | When::DaysAgo(0)) || until >= recent,
+        cache: cache_control(end, until_at, now),
         since,
         until,
         relative,
     }))
+}
+
+/// Which server file a window may reuse. A rolling end (`now`, `today`, `0daysAgo`) or a window
+/// that may not have ended in every time zone yet: a file at most 10 minutes old. A window that
+/// surely ended less than 24 h ago (the server's retention): any file built after that moment,
+/// as `max-age=<seconds since>`, so a file built while the window was open is never reused.
+/// Older windows: no header, the server's last file.
+fn cache_control(end: When, until: NaiveDateTime, now: DateTime<Utc>) -> Option<String> {
+    if matches!(end, When::Today | When::Now | When::DaysAgo(0)) {
+        return Some(MAX_AGE.to_string());
+    }
+    let ended_everywhere = until + LATEST_ZONE_LAG;
+    let now = now.naive_utc();
+    if now < ended_everywhere {
+        Some(MAX_AGE.to_string())
+    } else if now < ended_everywhere + SERVER_KEEPS {
+        Some(format!(
+            "max-age={}",
+            (now - ended_everywhere).num_seconds()
+        ))
+    } else {
+        None
+    }
 }
 
 /// Report-style dates (`YYYY-MM-DD`, `today`, `yesterday`, `NdaysAgo`) as app-calendar
@@ -681,7 +708,8 @@ pub fn resolve_window(
         .and_then(|t| t.with_second(0))
         .and_then(|t| t.with_nanosecond(0))
         .unwrap_or(local);
-    let since = match parse_when(from, "--from")? {
+    let start = parse_when(from, "--from")?;
+    let since = match start {
         When::At(dt, _) => dt,
         When::Today => today.and_time(NaiveTime::MIN),
         When::Yesterday => day(1)?.and_time(NaiveTime::MIN),
@@ -705,12 +733,18 @@ pub fn resolve_window(
             "empty window: --from resolves to {since}, after --to {until} (app time zone)"
         )));
     }
-    // In the first 10 minutes of the app's day, `--from today --to now` would be one instant.
+    // A rounded end equal to the start is one instant.
     if since == until && matches!(end, When::Today | When::Now | When::DaysAgo(0)) {
+        if matches!(start, When::Today | When::DaysAgo(0)) {
+            return Err(AppError::usage(format!(
+                "empty window: the day started less than 10 minutes ago ({since}, app time zone)"
+            ))
+            .with_hint("use --from yesterday"));
+        }
         return Err(AppError::usage(format!(
-            "empty window: the day started less than 10 minutes ago ({since}, app time zone)"
+            "empty window: --from {since} equals the end (now, rounded down to 10 minutes, app time zone)"
         ))
-        .with_hint("use --from yesterday"));
+        .with_hint("use an earlier --from"));
     }
     Ok((since, until))
 }
@@ -738,7 +772,7 @@ pub fn parse_wait(s: &str) -> Result<Duration, String> {
 }
 
 /// Streams `body` into `out` and counts rows on the way, in flat memory. A file is written as
-/// `<FILE>.<pid>.part` (created new, never someone else's file) and renamed over `<FILE>` only
+/// `<FILE>.<pid>-<nanos>-<seq>.part` (created new, never someone else's file) and renamed over `<FILE>` only
 /// when complete; on an error before the rename the `.part` is removed and an existing `<FILE>`
 /// stays untouched; when only the rename fails, the complete `.part` is kept and named. Every
 /// error here exits 7: a cut body without a hint, a local write failure with one. On stdout a
@@ -797,9 +831,18 @@ pub fn write_stream(body: &mut dyn Read, out: &Output, count: Count) -> Result<W
     }
 }
 
+/// A name no earlier or concurrent run uses (the pid alone repeats, e.g. PID 1 in a container).
 fn part_path(path: &Path) -> PathBuf {
+    static SEQ: AtomicU32 = AtomicU32::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
     let mut name = path.as_os_str().to_owned();
-    name.push(format!(".{}.part", std::process::id()));
+    name.push(format!(
+        ".{}-{nanos}-{}.part",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
     PathBuf::from(name)
 }
 
@@ -814,12 +857,10 @@ impl Drop for PartGuard {
     }
 }
 
-/// A local write failure after the request was answered: the server keeps the file, so it is a
-/// re-run once the cause is fixed.
+/// A local write failure after the request was answered: a re-run once the cause is fixed.
 fn write_error(path: &Path, e: &io::Error) -> AppError {
-    AppError::network(format!("cannot write {}: {}", path.display(), e.kind())).with_hint(
-        "free space or pick another -o, then run the same command again — the server keeps the file for 24 h",
-    )
+    AppError::network(format!("cannot write {}: {}", path.display(), e.kind()))
+        .with_hint("free disk space or choose another output path, then run the command again")
 }
 
 enum Fail {
@@ -1105,6 +1146,11 @@ mod tests {
         // The first 10 minutes of the app's day give an empty rolling window.
         let err = resolve_window("today", "now", 0, utc("2026-12-19T00:09:59Z")).unwrap_err();
         assert_eq!(err.hint.as_deref(), Some("use --from yesterday"));
+        // An absolute start equal to the rounded end gets the neutral message.
+        let err = resolve_window("2026-12-19 12:30:00", "now", 0, utc("2026-12-19T12:37:00Z"))
+            .unwrap_err();
+        assert_eq!(err.hint.as_deref(), Some("use an earlier --from"));
+        assert!(err.message.contains("equals the end"), "{}", err.message);
         assert!(resolve_window("today", "now", 0, utc("2026-12-19T00:10:00Z")).is_ok());
     }
 
@@ -1215,12 +1261,60 @@ mod tests {
         let err = write_stream(&mut Cut(b"a,b\n1,2\n"), &out, Count::CsvRows).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Network);
         assert_eq!(fs::read_to_string(&target).unwrap(), "old");
-        assert!(!part_path(&target).exists());
+        assert_eq!(parts(dir.path()), 0);
 
         let written = write_stream(&mut &b"a,b\n1,2\n"[..], &out, Count::CsvRows).unwrap();
         assert_eq!((written.bytes, written.rows), (8, 1));
         assert_eq!(fs::read_to_string(&target).unwrap(), "a,b\n1,2\n");
-        assert!(!part_path(&target).exists());
+        assert_eq!(parts(dir.path()), 0);
+    }
+
+    fn parts(dir: &Path) -> usize {
+        fs::read_dir(dir)
+            .unwrap()
+            .filter(|e| {
+                e.as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .ends_with(".part")
+            })
+            .count()
+    }
+
+    #[test]
+    fn part_names_are_unique_per_call() {
+        let target = Path::new("e.csv");
+        let (a, b) = (part_path(target), part_path(target));
+        assert_ne!(a, b);
+        assert!(
+            a.to_string_lossy()
+                .starts_with(&format!("e.csv.{}-", std::process::id()))
+        );
+        assert!(a.to_string_lossy().ends_with(".part"));
+    }
+
+    #[test]
+    fn cache_control_by_window_end() {
+        let until = |s: &str| NaiveDateTime::parse_from_str(s, TIME_FORMAT).unwrap();
+        let day_end = until("2026-12-18 23:59:59");
+        let at = When::At(day_end, false);
+        let cc = |now: &str| cache_control(at, day_end, utc(now));
+        // Not ended everywhere yet (until + 12 h = 2026-12-19 11:59:59 UTC).
+        assert_eq!(cc("2026-12-19T11:00:00Z").as_deref(), Some("max-age=600"));
+        // The reviewer's case: next day 16:00, a file built before the window ended (e.g. the
+        // previous day at 15:00) is older than 4 h 1 s and is not taken.
+        assert_eq!(cc("2026-12-19T16:00:00Z").as_deref(), Some("max-age=14401"));
+        assert_eq!(cc("2026-12-20T11:59:58Z").as_deref(), Some("max-age=86399"));
+        // Beyond the server's 24 h retention every file was built after the end.
+        assert_eq!(cc("2026-12-20T12:00:00Z"), None);
+        // Rolling forms always ask for a recent file.
+        for end in [When::Today, When::Now, When::DaysAgo(0)] {
+            assert_eq!(
+                cache_control(end, day_end, utc("2027-01-30T00:00:00Z")).as_deref(),
+                Some("max-age=600")
+            );
+        }
     }
 
     #[test]
@@ -1237,7 +1331,12 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.kind, ErrorKind::Network);
-        let part = part_path(&target);
+        assert_eq!(parts(dir.path()), 1);
+        let part = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| p.to_string_lossy().ends_with(".part"))
+            .unwrap();
         assert!(
             err.message.contains(&part.display().to_string()),
             "{}",
@@ -1257,7 +1356,7 @@ mod tests {
         assert!(
             err.hint
                 .unwrap()
-                .starts_with("free space or pick another -o")
+                .starts_with("free disk space or choose another output path")
         );
     }
 

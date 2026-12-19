@@ -424,12 +424,14 @@ fn relative_dates_resolve_once_and_202_hint() {
     let out = run(&[]);
     assert_eq!(out.status.code(), Some(6));
     assert!(out.stdout.is_empty());
-    assert!(text(&out.stderr).ends_with("hint: still preparing — run the same command again\n"));
+    // Relative dates: the hint also pins the resolved days.
+    assert!(text(&out.stderr).ends_with(
+        "hint: still preparing — run the same command again (or pin the period: --from 2026-12-13 --to 2026-12-19)\n"
+    ), "{}", text(&out.stderr));
     let out = run(&["--fresh"]);
-    assert!(
-        text(&out.stderr)
-            .ends_with("hint: still preparing — run the same command again without --fresh\n")
-    );
+    assert!(text(&out.stderr).ends_with(
+        "hint: still preparing — run the same command again without --fresh (or pin the period: --from 2026-12-13 --to 2026-12-19)\n"
+    ), "{}", text(&out.stderr));
     let reqs = fake.requests();
     assert_eq!(reqs.len(), 6);
     assert_eq!(reqs[0].path, "/management/v1/application/1234567");

@@ -106,7 +106,7 @@ offline, without a token. `guide` covers ids, filters, recipes and exit codes.
 `stream status` lists one row per 5-minute window; its `window` column is the value for
 `stream download --window`, and `--type` is the stream's data type (`event`, `crash`, …).
 `stream download` writes the window's file as sent (CSV or JSON, per `stream settings`) to
-`FILE.part` and renames it when complete; `-o -` writes to stdout. A 404 there means the window
+a temporary `FILE.<id>.part` and renames it to `FILE` when complete; `-o -` writes to stdout. A 404 there means the window
 has no data. `push` talks to `https://push.api.appmetrica.yandex.net` (the only push name whose
 certificate matches), or to `APPMETRICA_PUSH_HOST` if set; `--host` does not apply to it.
 

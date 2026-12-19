@@ -437,7 +437,7 @@ pub struct LogsArgs {
     /// File format
     #[arg(long, value_enum, default_value_t = Format::Csv)]
     pub format: Format,
-    /// Output file (written as FILE.part, renamed when complete), or - for stdout
+    /// Output file (written to a temporary FILE.<id>.part, renamed when complete), or - for stdout
     #[arg(short, long, value_name = "FILE")]
     pub output: Option<PathBuf>,
     /// How long to poll while the server prepares the file: 90s, 30m, 2h or seconds
