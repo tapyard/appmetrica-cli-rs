@@ -277,6 +277,29 @@ fn five_digit_years_are_usage_errors() {
 }
 
 #[test]
+fn huge_wait_is_a_usage_error() {
+    let home = TempDir::new().unwrap();
+    let fake = Fake::start(vec![]);
+    let out = logs(
+        &fake,
+        &home,
+        &[
+            &["events", "--wait", "18446744073709551615"][..],
+            &DAY,
+            &["-o", "-"],
+        ]
+        .concat(),
+    );
+    assert_eq!(code(&out), Some(2), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("at most 24h"),
+        "{}",
+        text(&out.stderr)
+    );
+    assert!(fake.requests().is_empty());
+}
+
+#[test]
 fn exit_6_hint_pins_relative_window() {
     let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
     let fake = Fake::start(vec![app(-18_000), wait()]);

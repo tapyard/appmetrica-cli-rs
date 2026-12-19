@@ -516,6 +516,20 @@ fn cut_export_hint_pins_the_period_without_fresh() {
 }
 
 #[test]
+fn huge_wait_is_a_usage_error() {
+    let (home, tmp) = setup();
+    let fake = Fake::start(vec![]);
+    let out = crashes(&fake, &home, &tmp, &["--wait", "18446744073709551615"]);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("at most 24h"),
+        "{}",
+        text(&out.stderr)
+    );
+    assert!(fake.requests().is_empty());
+}
+
+#[test]
 fn bad_dates_limit_and_missing_columns() {
     let (home, tmp) = setup();
     let fake = Fake::start(vec![

@@ -823,7 +823,10 @@ pub fn resolve_window(
     Ok((since, until))
 }
 
-/// `--wait`: `90s`, `30m`, `2h` or plain seconds.
+/// The longest `--wait`: the server keeps a prepared file for 24 h anyway.
+const MAX_WAIT: Duration = Duration::from_secs(24 * 3600);
+
+/// `--wait`: `90s`, `30m`, `2h` or plain seconds, at most 24h.
 pub fn parse_wait(s: &str) -> Result<Duration, String> {
     let s = s.trim();
     let (number, unit) = match s.char_indices().last() {
@@ -840,8 +843,9 @@ pub fn parse_wait(s: &str) -> Result<Duration, String> {
         Ok(n) if scale > 0 => n
             .checked_mul(scale)
             .map(Duration::from_secs)
-            .ok_or_else(|| format!("`{s}` is too long")),
-        _ => Err(format!("expected e.g. 90s, 30m, 2h or seconds, got `{s}`")),
+            .filter(|d| *d <= MAX_WAIT)
+            .ok_or_else(|| "too long (at most 24h)".to_string()),
+        _ => Err("expected e.g. 90s, 30m, 2h or seconds".to_string()),
     }
 }
 
@@ -1262,6 +1266,13 @@ mod tests {
         assert_eq!(parse_wait("2h"), Ok(Duration::from_secs(7200)));
         assert_eq!(parse_wait("45"), Ok(Duration::from_secs(45)));
         assert_eq!(parse_wait("0"), Ok(Duration::ZERO));
+        assert_eq!(parse_wait("24h"), Ok(Duration::from_secs(86_400)));
+        for long in ["86401", "1441m", "25h", "18446744073709551615"] {
+            assert!(
+                parse_wait(long).unwrap_err().contains("at most 24h"),
+                "{long}"
+            );
+        }
         for bad in ["", "s", "1d", "-5s", "1.5m", "m30"] {
             assert!(parse_wait(bad).is_err(), "{bad}");
         }
