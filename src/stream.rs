@@ -46,7 +46,7 @@ pub struct DownloadArgs {
     /// Window start, unix seconds, as listed by `stream status`
     #[arg(long, value_name = "UNIX_SECONDS")]
     pub window: u64,
-    /// Output file (written as FILE.part, renamed when complete), or - for stdout
+    /// Output file (written to a temporary FILE.<id>.part, renamed when complete), or - for stdout
     #[arg(short, long, value_name = "FILE")]
     pub output: PathBuf,
 }
