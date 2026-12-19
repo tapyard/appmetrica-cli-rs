@@ -162,7 +162,7 @@ pub fn export(
     let fields = fields(req);
     check(req, &rules)?;
     for warning in warnings(req, &fields) {
-        eprintln!("{}", printable(&client.redact(&warning)));
+        eprintln!("{}", crate::printable(&client.redact(&warning), &[]));
     }
     check_output(&out)?;
     let window = window(client, req, &rules)?;
@@ -189,10 +189,12 @@ pub fn export(
 
     let mut pacer = Pacer::new();
     let mut polls = 0;
+    // `--fresh` holds until the server took the request (202) or answered it (200).
+    let mut no_cache = req.fresh;
     loop {
         let mut headers = vec![("Accept", "*/*".to_string())];
         // A past window reuses the last file the server built (no header at all).
-        if polls == 0 && req.fresh {
+        if no_cache {
             headers.push(("Cache-Control", "no-cache".to_string()));
         } else if rolling {
             headers.push(("Cache-Control", MAX_AGE.to_string()));
@@ -210,7 +212,7 @@ pub fn export(
                         Format::Json => Count::JsonRows,
                     };
                     let written = write_stream(&mut response.body(), &out, count).map_err(|e| {
-                        if e.kind == ErrorKind::Network {
+                        if e.kind == ErrorKind::Network && e.hint.is_none() {
                             e.with_hint(CUT_HINT)
                         } else {
                             e
@@ -229,7 +231,10 @@ pub fn export(
                         closed_early: written.closed_early,
                     });
                 }
-                202 => Pending::Preparing,
+                202 => {
+                    no_cache = false;
+                    Pending::Preparing
+                }
                 420 | 429 => Pending::Queue(response.status),
                 500..=599 => Pending::Server(response.status),
                 status @ (401 | 403) => {
@@ -288,7 +293,9 @@ impl Pending {
         let waited = format!("{}s", req.wait.as_secs());
         match self {
             Pending::Preparing => {
-                let mut hint = format!("still preparing — {RERUN_HINT}");
+                // A re-run with --fresh would ask for yet another new file.
+                let without = if req.fresh { " without --fresh" } else { "" };
+                let mut hint = format!("still preparing — {RERUN_HINT}{without}");
                 if let Some(w) = window.filter(|w| w.relative) {
                     hint.push_str(&format!(
                         " (or pin the window: --from \"{}\" --to \"{}\")",
@@ -459,7 +466,13 @@ fn warnings(req: &ExportReq, fields: &[String]) -> Vec<String> {
             None => format!("warning: {name} is not in the catalog"),
         });
     }
-    if req.wheres.len() > 1 {
+    if req
+        .wheres
+        .iter()
+        .filter(|(k, _)| !params.contains(&k.as_str()))
+        .count()
+        > 1
+    {
         out.push("warning: multiple --where filters are not verified to combine".to_string());
     }
     out
@@ -478,20 +491,6 @@ fn field_hint(status: u16, message: &str, req: &ExportReq, fields: &[String]) ->
         .filter(|name| !known.iter().any(|f| f.field == *name) && message.contains(name))
         .find_map(|name| catalog::nearest_logs_field(&req.table, name))
         .map(|near| format!("nearest: {near}"))
-}
-
-/// Control characters escaped, so a pasted argument cannot drive the terminal.
-fn printable(s: &str) -> String {
-    s.chars()
-        .flat_map(|c| {
-            let escaped: Vec<char> = if c.is_control() {
-                c.escape_default().collect()
-            } else {
-                vec![c]
-            };
-            escaped
-        })
-        .collect()
 }
 
 /// `-o FILE` is checked before the first request: a file name in an existing directory.
@@ -541,13 +540,60 @@ fn window(client: &Client, req: &ExportReq, rules: &Rules) -> Result<Option<Wind
     } else {
         0
     };
-    let (since, until) = resolve_window(from, to, offset, now())?;
+    let now = now();
+    let (since, until) = resolve_window(from, to, offset, now)?;
+    // An absolute end that may still be today somewhere (app-local time is at most 14 h behind
+    // UTC) is not a past window either: ask for a file at most 10 minutes old.
+    let recent = (now.naive_utc() - TimeDelta::hours(14))
+        .format(TIME_FORMAT)
+        .to_string();
     Ok(Some(Window {
+        rolling: matches!(end, When::Today | When::Now | When::DaysAgo(0)) || until >= recent,
         since,
         until,
-        rolling: matches!(end, When::Today | When::Now),
         relative,
     }))
+}
+
+/// Report-style dates (`YYYY-MM-DD`, `today`, `yesterday`, `NdaysAgo`) as app-calendar
+/// `YYYY-MM-DD` days, so a Reporting request and a Logs export cover the same period. The app's
+/// time zone is fetched only when a form is relative.
+pub fn resolve_days(
+    client: &Client,
+    app: u64,
+    from: &str,
+    to: &str,
+) -> Result<(String, String), AppError> {
+    let parse = |s: &str, flag: &str| match parse_when(s, flag) {
+        Ok(When::At(_, true) | When::Now) | Err(_) => Err(AppError::usage(format!(
+            "{flag} `{}`: expected YYYY-MM-DD, today, yesterday or NdaysAgo",
+            s.trim()
+        ))),
+        other => other,
+    };
+    let (start, end) = (parse(from, "--from")?, parse(to, "--to")?);
+    let relative = !matches!(start, When::At(..)) || !matches!(end, When::At(..));
+    let offset = if relative {
+        app_offset(client, app)?
+    } else {
+        0
+    };
+    let today = (now().naive_utc() + TimeDelta::seconds(offset.into())).date();
+    let day = |w: When| match w {
+        When::At(dt, _) => Ok(dt.date()),
+        When::Today | When::Now => Ok(today),
+        When::Yesterday => Ok(today - Days::new(1)),
+        When::DaysAgo(n) => today
+            .checked_sub_days(Days::new(n))
+            .ok_or_else(|| AppError::usage(format!("{n}daysAgo is out of range"))),
+    };
+    let (since, until) = (day(start)?, day(end)?);
+    if since > until {
+        return Err(AppError::usage(format!(
+            "empty period: --from {since} is after --to {until} (app time zone)"
+        )));
+    }
+    Ok((since.to_string(), until.to_string()))
 }
 
 /// "Now": the clock, or the test-only `APPMETRICA_TEST_NOW` (RFC 3339) for the integration tests.
@@ -642,10 +688,11 @@ pub fn resolve_window(
         When::DaysAgo(n) => day(n)?.and_time(NaiveTime::MIN),
         When::Now => return Err(AppError::usage("--from cannot be now")),
     };
-    let until = match parse_when(to, "--to")? {
+    let end = parse_when(to, "--to")?;
+    let until = match end {
         When::At(dt, true) => dt,
         When::At(dt, false) => end_of(dt.date()),
-        When::Today | When::Now => floor,
+        When::Today | When::Now | When::DaysAgo(0) => floor,
         When::Yesterday => end_of(day(1)?),
         When::DaysAgo(n) => end_of(day(n)?),
     };
@@ -657,6 +704,13 @@ pub fn resolve_window(
         return Err(AppError::usage(format!(
             "empty window: --from resolves to {since}, after --to {until} (app time zone)"
         )));
+    }
+    // In the first 10 minutes of the app's day, `--from today --to now` would be one instant.
+    if since == until && matches!(end, When::Today | When::Now | When::DaysAgo(0)) {
+        return Err(AppError::usage(format!(
+            "empty window: the day started less than 10 minutes ago ({since}, app time zone)"
+        ))
+        .with_hint("use --from yesterday"));
     }
     Ok((since, until))
 }
@@ -684,10 +738,11 @@ pub fn parse_wait(s: &str) -> Result<Duration, String> {
 }
 
 /// Streams `body` into `out` and counts rows on the way, in flat memory. A file is written as
-/// `<FILE>.part` and renamed over `<FILE>` only when complete; on any error the `.part` is
-/// removed and an existing `<FILE>` stays untouched. A body read error (a cut body) is a network
-/// error; a local write error is a usage error. On stdout a closed pipe ends the stream quietly
-/// (`closed_early`).
+/// `<FILE>.<pid>.part` (created new, never someone else's file) and renamed over `<FILE>` only
+/// when complete; on an error before the rename the `.part` is removed and an existing `<FILE>`
+/// stays untouched; when only the rename fails, the complete `.part` is kept and named. Every
+/// error here exits 7: a cut body without a hint, a local write failure with one. On stdout a
+/// closed pipe ends the stream quietly (`closed_early`).
 pub fn write_stream(body: &mut dyn Read, out: &Output, count: Count) -> Result<Written, AppError> {
     match out {
         Output::Stdout => {
@@ -711,8 +766,12 @@ pub fn write_stream(body: &mut dyn Read, out: &Output, count: Count) -> Result<W
         }
         Output::File(path) => {
             let part = part_path(path);
+            let file = File::options()
+                .write(true)
+                .create_new(true)
+                .open(&part)
+                .map_err(|e| write_error(&part, &e))?;
             let mut guard = PartGuard(Some(part.clone()));
-            let file = File::create(&part).map_err(|e| write_error(&part, &e))?;
             let mut sink = BufWriter::new(file);
             let written = tee_count(body, &mut sink, count).map_err(|f| f.error(&part))?;
             let file = sink
@@ -720,8 +779,19 @@ pub fn write_stream(body: &mut dyn Read, out: &Output, count: Count) -> Result<W
                 .map_err(|e| write_error(&part, e.error()))?;
             file.sync_all().map_err(|e| write_error(&part, &e))?;
             drop(file);
-            fs::rename(&part, path).map_err(|e| write_error(path, &e))?;
             guard.0 = None;
+            fs::rename(&part, path).map_err(|e| {
+                AppError::network(format!(
+                    "cannot replace {}: {}; the complete export is kept as {}",
+                    path.display(),
+                    e.kind(),
+                    part.display()
+                ))
+                .with_hint(format!(
+                    "close {} or pick another name, then rename the .part file",
+                    path.display()
+                ))
+            })?;
             Ok(written)
         }
     }
@@ -729,7 +799,7 @@ pub fn write_stream(body: &mut dyn Read, out: &Output, count: Count) -> Result<W
 
 fn part_path(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
-    name.push(".part");
+    name.push(format!(".{}.part", std::process::id()));
     PathBuf::from(name)
 }
 
@@ -744,8 +814,12 @@ impl Drop for PartGuard {
     }
 }
 
+/// A local write failure after the request was answered: the server keeps the file, so it is a
+/// re-run once the cause is fixed.
 fn write_error(path: &Path, e: &io::Error) -> AppError {
-    AppError::usage(format!("cannot write {}: {}", path.display(), e.kind()))
+    AppError::network(format!("cannot write {}: {}", path.display(), e.kind())).with_hint(
+        "free space or pick another -o, then run the same command again — the server keeps the file for 24 h",
+    )
 }
 
 enum Fail {
@@ -1023,6 +1097,18 @@ mod tests {
     }
 
     #[test]
+    fn resolve_window_zero_days_ago_is_today() {
+        assert_eq!(
+            window("0daysAgo", "0daysAgo", 0, "2026-12-19T12:37:15Z"),
+            pair("2026-12-19 00:00:00", "2026-12-19 12:30:00")
+        );
+        // The first 10 minutes of the app's day give an empty rolling window.
+        let err = resolve_window("today", "now", 0, utc("2026-12-19T00:09:59Z")).unwrap_err();
+        assert_eq!(err.hint.as_deref(), Some("use --from yesterday"));
+        assert!(resolve_window("today", "now", 0, utc("2026-12-19T00:10:00Z")).is_ok());
+    }
+
+    #[test]
     fn resolve_window_rejects_bad_input() {
         let now = utc("2026-12-19T00:05:00Z");
         let err = |from: &str, to: &str| resolve_window(from, to, 0, now).unwrap_err();
@@ -1135,6 +1221,44 @@ mod tests {
         assert_eq!((written.bytes, written.rows), (8, 1));
         assert_eq!(fs::read_to_string(&target).unwrap(), "a,b\n1,2\n");
         assert!(!part_path(&target).exists());
+    }
+
+    #[test]
+    fn failed_rename_keeps_the_complete_part() {
+        let dir = tempfile::TempDir::new().unwrap();
+        // A non-empty directory cannot be replaced by a file on any platform.
+        let target = dir.path().join("taken");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("inside"), "x").unwrap();
+        let err = write_stream(
+            &mut &b"a,b\n1,2\n"[..],
+            &Output::File(target.clone()),
+            Count::CsvRows,
+        )
+        .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Network);
+        let part = part_path(&target);
+        assert!(
+            err.message.contains(&part.display().to_string()),
+            "{}",
+            err.message
+        );
+        assert_eq!(fs::read_to_string(&part).unwrap(), "a,b\n1,2\n");
+        assert!(err.hint.unwrap().contains("rename the .part file"));
+    }
+
+    #[test]
+    fn local_write_errors_exit_7_with_a_hint() {
+        let err = write_error(
+            Path::new("x.csv"),
+            &io::Error::from(io::ErrorKind::StorageFull),
+        );
+        assert_eq!(err.kind.exit_code(), 7);
+        assert!(
+            err.hint
+                .unwrap()
+                .starts_with("free space or pick another -o")
+        );
     }
 
     #[test]

@@ -51,8 +51,8 @@ pub struct CrashArgs {
     #[arg(long, default_value_t = 5, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
     pub groups: u32,
     /// Most samples per group (the latest)
-    #[arg(long, default_value_t = 3, value_name = "N")]
-    pub limit: usize,
+    #[arg(long, default_value_t = 3, value_name = "N", value_parser = clap::value_parser!(u64).range(1..))]
+    pub limit: u64,
     /// Keep samples whose crash name or stack contains TEXT (case-insensitive)
     #[arg(long = "match", value_name = "TEXT")]
     pub matches: Option<String>,
@@ -95,16 +95,19 @@ pub fn run(
     progress: bool,
     out: &mut Vec<u8>,
 ) -> Result<(), AppError> {
-    let body = client.get_reporting_json(report::DATA_PATH, &report_query(app, args))?;
+    // One period for both APIs: relative forms become app-calendar days once.
+    let (from, to) = logs::resolve_days(client, app, &args.from, &args.to)?;
+    let body =
+        client.get_reporting_json(report::DATA_PATH, &report_query(app, args, &from, &to))?;
     let mut groups = parse_groups(&body)?;
-    let temp = TempFile::new();
+    let temp = TempFile::new()?;
     let req = ExportReq {
         app,
         table: "crashes".to_string(),
         fields: FIELDS.iter().map(|f| f.to_string()).collect(),
         limit: None,
-        from: Some(args.from.clone()),
-        to: Some(args.to.clone()),
+        from: Some(from),
+        to: Some(to),
         by: DateBy::Create,
         wheres: server_where(args).into_iter().collect(),
         format: Format::Csv,
@@ -112,8 +115,8 @@ pub fn run(
         fresh: args.fresh,
         wait: args.wait,
     };
-    logs::export(client, &req, Output::File(temp.0.clone()), progress)?;
-    attach_samples(&temp.0, &mut groups, args)?;
+    logs::export(client, &req, Output::File(temp.file()), progress)?;
+    attach_samples(&temp.file(), &mut groups, args)?;
     drop(temp);
     let lines = usize::try_from(args.stack_lines).unwrap_or(usize::MAX);
     let written = if json_out {
@@ -125,7 +128,7 @@ pub fn run(
 }
 
 /// `/stat/v1/data` for the top groups, with `--os`/`--version`/`--build` as report filters.
-fn report_query(app: u64, args: &CrashArgs) -> Vec<(&'static str, String)> {
+fn report_query(app: u64, args: &CrashArgs, from: &str, to: &str) -> Vec<(&'static str, String)> {
     let quote = |v: &str| format!("'{}'", v.replace('\\', "\\\\").replace('\'', "\\'"));
     let filters: Vec<String> = [
         (
@@ -142,8 +145,8 @@ fn report_query(app: u64, args: &CrashArgs) -> Vec<(&'static str, String)> {
         metrics: METRICS.iter().map(|m| m.to_string()).collect(),
         dimensions: vec![GROUP_DIM.to_string()],
         filters: (!filters.is_empty()).then(|| filters.join(" AND ")),
-        from: args.from.clone(),
-        to: args.to.clone(),
+        from: from.to_string(),
+        to: to.to_string(),
         accuracy: Some("full".to_string()),
         timezone: None,
         include_undefined: false,
@@ -157,15 +160,16 @@ fn report_query(app: u64, args: &CrashArgs) -> Vec<(&'static str, String)> {
     report::query(app, &query, Some(&page))
 }
 
-/// The one server-side Logs filter: the most selective of build, version, os.
+/// The one server-side Logs filter: the most selective of build, version, os (Logs `os_name`
+/// values are lowercase, as in Reporting).
 fn server_where(args: &CrashArgs) -> Option<(String, String)> {
     [
-        ("app_build_number", &args.build),
-        ("app_version_name", &args.version),
-        ("os_name", &args.os),
+        ("app_build_number", args.build.clone()),
+        ("app_version_name", args.version.clone()),
+        ("os_name", args.os.as_deref().map(str::to_lowercase)),
     ]
     .into_iter()
-    .find_map(|(field, v)| v.clone().map(|v| (field.to_string(), v)))
+    .find_map(|(field, v)| v.map(|v| (field.to_string(), v)))
 }
 
 fn parse_groups(body: &Value) -> Result<Vec<Group>, AppError> {
@@ -217,8 +221,19 @@ fn attach_samples(
         .from_path(path)
         .map_err(read_error)?;
     let headers = reader.byte_headers().map_err(read_error)?.clone();
+    if headers.is_empty() {
+        return Ok(());
+    }
     let column = |name: &str| headers.iter().position(|h| h == name.as_bytes());
     let index: Vec<Option<usize>> = FIELDS.iter().map(|f| column(f)).collect();
+    // `crash_id` is informational; every other field is needed to join, filter or show.
+    if let Some(missing) = FIELDS[..7].iter().zip(&index).find(|(_, i)| i.is_none()) {
+        return Err(AppError::network(format!(
+            "unexpected response (the crashes export has no `{}` column)",
+            missing.0
+        )));
+    }
+    let limit = usize::try_from(args.limit).unwrap_or(usize::MAX);
     let needle = args.matches.as_deref().map(str::to_lowercase);
     let mut record = csv::ByteRecord::new();
     while reader.read_byte_record(&mut record).map_err(read_error)? {
@@ -250,14 +265,15 @@ fn attach_samples(
         if !keep {
             continue;
         }
+        // Never join on an empty key.
         let found = groups.iter_mut().find(|g| match &g.id {
-            Some(id) => *id == group_id,
-            None => g.name == name,
+            Some(id) => !id.is_empty() && *id == group_id,
+            None => !g.name.is_empty() && g.name == name,
         });
         if let Some(group) = found {
             group.samples.push(sample);
             group.samples.sort_by(|a, b| b.datetime.cmp(&a.datetime));
-            group.samples.truncate(args.limit);
+            group.samples.truncate(limit);
         }
     }
     Ok(())
@@ -285,20 +301,6 @@ pub fn trim_stack(stack: &str, lines: usize) -> String {
     }
 }
 
-/// Server text on the terminal: control characters escaped, except newline and tab.
-fn printable(s: &str) -> String {
-    s.chars()
-        .flat_map(|c| {
-            let escaped: Vec<char> = if c.is_control() && c != '\n' && c != '\t' {
-                c.escape_default().collect()
-            } else {
-                vec![c]
-            };
-            escaped
-        })
-        .collect()
-}
-
 fn groups_table(groups: &[Group]) -> Table {
     Table {
         columns: ["id", "name", "crashes", "devices", "samples"]
@@ -324,7 +326,8 @@ fn groups_table(groups: &[Group]) -> Table {
 fn render_tsv(groups: &[Group], lines: usize, out: &mut Vec<u8>) -> std::io::Result<()> {
     output::render(&groups_table(groups), Mode::Tsv, out)?;
     for group in groups {
-        let name = printable(&group.name).replace('\n', " ");
+        // Header fields on one line; the stack keeps its lines and tabs.
+        let name = crate::printable(&group.name, &[]);
         if group.samples.is_empty() {
             writeln!(out, "\n── {name} · no sample in export")?;
         }
@@ -332,11 +335,11 @@ fn render_tsv(groups: &[Group], lines: usize, out: &mut Vec<u8>) -> std::io::Res
             writeln!(
                 out,
                 "\n── {name} · {} {} ({}) · {}\n{}",
-                printable(&s.os),
-                printable(&s.version),
-                printable(&s.build),
-                printable(&s.datetime),
-                printable(&trim_stack(&s.stack, lines))
+                crate::printable(&s.os, &[]),
+                crate::printable(&s.version, &[]),
+                crate::printable(&s.build, &[]),
+                crate::printable(&s.datetime, &[]),
+                crate::printable(&trim_stack(&s.stack, lines), &['\n', '\t'])
             )?;
         }
     }
@@ -346,11 +349,10 @@ fn render_tsv(groups: &[Group], lines: usize, out: &mut Vec<u8>) -> std::io::Res
 /// `{"groups":{"columns":[…],"rows":[[…]]},"samples":[{"group",…,"stack"}]}`; `group` is the
 /// group's `id` (its name when the report gave no id).
 fn render_json(groups: &[Group], lines: usize, out: &mut Vec<u8>) -> std::io::Result<()> {
-    let table = groups_table(groups);
-    let rows: Vec<Value> = groups
-        .iter()
-        .map(|g| json!([g.id, g.name, g.crashes, g.devices, g.samples.len()]))
-        .collect();
+    // The group table as the other commands render it in JSON (whole numbers without `.0`).
+    let mut rendered = Vec::new();
+    output::render(&groups_table(groups), Mode::Json, &mut rendered)?;
+    let mut table: Value = serde_json::from_slice(&rendered)?;
     let samples: Vec<Value> = groups
         .iter()
         .flat_map(|g| {
@@ -368,7 +370,7 @@ fn render_json(groups: &[Group], lines: usize, out: &mut Vec<u8>) -> std::io::Re
         })
         .collect();
     let value = json!({
-        "groups": { "columns": table.columns, "rows": rows },
+        "groups": { "columns": table["columns"].take(), "rows": table["rows"].take() },
         "samples": samples,
     });
     serde_json::to_writer(&mut *out, &value)?;
@@ -376,26 +378,38 @@ fn render_json(groups: &[Group], lines: usize, out: &mut Vec<u8>) -> std::io::Re
     Ok(())
 }
 
-/// A unique path in the OS temp dir, removed when dropped (also on every error path).
+/// A fresh private directory in the OS temp dir (mode 0700 on Unix) holding the export; removed
+/// with its content when dropped, so on every error path too (not on a kill).
 struct TempFile(PathBuf);
 
 impl TempFile {
-    fn new() -> TempFile {
+    fn new() -> Result<TempFile, AppError> {
         static SEQ: AtomicU32 = AtomicU32::new(0);
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        TempFile(std::env::temp_dir().join(format!(
-            "appmetrica-cli-rs-crashes-{}-{nanos}-{}.csv",
+        let dir = std::env::temp_dir().join(format!(
+            "appmetrica-cli-rs-crashes-{}-{nanos}-{}",
             std::process::id(),
             SEQ.fetch_add(1, Ordering::Relaxed)
-        )))
+        ));
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder.create(&dir).map_err(|e| {
+            AppError::usage(format!("cannot create {}: {}", dir.display(), e.kind()))
+        })?;
+        Ok(TempFile(dir))
+    }
+
+    fn file(&self) -> PathBuf {
+        self.0.join("crashes.csv")
     }
 }
 
 impl Drop for TempFile {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -451,7 +465,7 @@ mod tests {
         let mut a = args();
         assert_eq!(server_where(&a), None);
         a.os = Some("iOS".into());
-        assert_eq!(server_where(&a), Some(("os_name".into(), "iOS".into())));
+        assert_eq!(server_where(&a), Some(("os_name".into(), "ios".into())));
         a.version = Some("2.4.0".into());
         assert_eq!(
             server_where(&a),
@@ -469,7 +483,7 @@ mod tests {
         let mut a = args();
         a.os = Some("iOS".into());
         a.version = Some("2.4'0".into());
-        let query = report_query(1_234_567, &a);
+        let query = report_query(1_234_567, &a, "2026-11-24", "2026-11-30");
         let get = |k: &str| {
             query
                 .iter()

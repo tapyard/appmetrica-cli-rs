@@ -425,17 +425,7 @@ fn unknown_id_warnings(args: &QueryArgs, page: Option<&PageArgs>, token: &str) -
                 Some(near) => format!("warning: {id} is not in the catalog; nearest: {near}"),
                 None => format!("warning: {id} is not in the catalog"),
             };
-            redact_token(&line, token)
-                .chars()
-                .flat_map(|c| {
-                    let escaped: Vec<char> = if c.is_control() {
-                        c.escape_default().collect()
-                    } else {
-                        vec![c]
-                    };
-                    escaped
-                })
-                .collect()
+            printable(&redact_token(&line, token), &[])
         })
         .collect()
 }
@@ -497,6 +487,20 @@ fn logs_export(ctx: &mut Ctx, global: &Global, args: LogsArgs) -> Result<(), App
         output::render(&table, Mode::Tsv, &mut ctx.out).map_err(write_error)?;
     }
     Ok(())
+}
+
+/// `s` with control characters escaped (`\n`, `\u{1b}`…), except those in `keep`, so server
+/// text or a pasted argument cannot drive the terminal.
+fn printable(s: &str, keep: &[char]) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if c.is_control() && !keep.contains(&c) {
+            out.extend(c.escape_default());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// `catalog`: offline, so it never resolves settings or the token.

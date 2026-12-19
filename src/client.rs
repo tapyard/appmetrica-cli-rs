@@ -23,6 +23,8 @@ const RETRY_DELAYS: [Duration; 3] = [
 ];
 const BODY_LIMIT: u64 = 256 * 1024 * 1024;
 const EXCERPT_CHARS: usize = 200;
+/// Total time cap of a JSON request, body included.
+const JSON_TIMEOUT: Duration = Duration::from_secs(60);
 /// A raw body (a Logs export) has no total time cap, only this much silence per read.
 const RAW_READ_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -34,6 +36,11 @@ pub struct Client {
 
 impl Client {
     pub fn new(settings: &Settings, token: String) -> Client {
+        Client::with_timeout(settings, token, JSON_TIMEOUT)
+    }
+
+    /// `new` with another total time cap for JSON requests (tests shorten it).
+    fn with_timeout(settings: &Settings, token: String, json_timeout: Duration) -> Client {
         // ring is the provider chosen for this crate; rustls 0.23.48 deprecated it (no post-quantum kx).
         #[allow(deprecated)]
         let provider = rustls::crypto::ring::default_provider();
@@ -50,7 +57,7 @@ impl Client {
                 ureq::Proxy::try_from_env()
             })
             .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_global(Some(Duration::from_secs(60)))
+            .timeout_global(Some(json_timeout))
             .user_agent(concat!("appmetrica-cli-rs/", env!("CARGO_PKG_VERSION")))
             .accept("application/json")
             .build()
@@ -375,6 +382,54 @@ mod tests {
         assert!(head.contains("\r\naccept: */*\r\n"), "{head}");
         assert!(head.contains("\r\ncache-control: no-cache\r\n"), "{head}");
         assert!(head.contains(&format!("\r\nauthorization: oauth {TOKEN}\r\n")));
+    }
+
+    /// Serves `head` then `chunks` with a pause before each chunk.
+    fn dribble(head: String, chunks: Vec<Vec<u8>>, pause: Duration) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0; 4096];
+            let _ = stream.read(&mut buf);
+            stream.write_all(head.as_bytes()).unwrap();
+            for chunk in chunks {
+                thread::sleep(pause);
+                if stream.write_all(&chunk).is_err() {
+                    return;
+                }
+            }
+        });
+        url
+    }
+
+    #[test]
+    fn get_raw_has_no_total_timeout() {
+        let chunks: Vec<Vec<u8>> = (0..6)
+            .map(|_| b"    ".to_vec())
+            .chain([b"{}".to_vec()])
+            .collect();
+        let len: usize = chunks.iter().map(Vec::len).sum();
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n");
+        let client_for = |url: String| {
+            let settings = Settings {
+                host: url,
+                app: Ok(None),
+                no_proxy: true,
+            };
+            Client::with_timeout(&settings, TOKEN.to_string(), Duration::from_millis(300))
+        };
+        let pause = Duration::from_millis(100);
+        // The body takes ~700 ms: past the JSON cap, but every read is quick.
+        let url = dribble(head.clone(), chunks.clone(), pause);
+        let mut raw = client_for(url).get_raw("/x", &[], &[]).unwrap();
+        let mut body = Vec::new();
+        raw.body().read_to_end(&mut body).unwrap();
+        assert_eq!(body.len(), len);
+        // The same body through a JSON request hits the cap: the cap is real.
+        let url = dribble(head, chunks, pause);
+        let err = client_for(url).get_json("/x", &[]).unwrap_err();
+        assert_eq!(err.kind, crate::error::ErrorKind::Network, "{err}");
     }
 
     #[test]

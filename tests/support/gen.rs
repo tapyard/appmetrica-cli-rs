@@ -454,7 +454,7 @@ pub fn crash_group_id(g: usize) -> u64 {
 /// `crash_name`, `crash`, `os_name`, `app_version_name`, `app_build_number`, `crash_datetime`,
 /// `crash_id`. Each stack is a quoted multi-line cell: an exception line with quotes and a comma,
 /// `stack_lines` frames of generic `com.example` classes, a blank line, then another thread.
-/// Row `r` of a group is on `iOS` (even `r`) or `android`, version `2.4.0`/`2.5.0`, build
+/// Row `r` of a group is on `ios` (even `r`) or `android`, version `2.4.0`/`2.5.0`, build
 /// `240`/`250`, and newer as `r` grows.
 pub fn crashes_csv(seed: u64, groups: usize, per_group: usize, stack_lines: usize) -> Vec<u8> {
     let mut rng = StdRng::seed_from_u64(seed);
@@ -497,7 +497,7 @@ pub fn crashes_csv(seed: u64, groups: usize, per_group: usize, stack_lines: usiz
                     crash_group_id(g).to_string(),
                     format!("{class}.step0"),
                     stack,
-                    if r % 2 == 0 { "iOS" } else { "android" }.to_string(),
+                    if r % 2 == 0 { "ios" } else { "android" }.to_string(),
                     version.to_string(),
                     build.to_string(),
                     format!("2026-11-{:02} 10:{:02}:00", 24 + r % 6, r % 60),

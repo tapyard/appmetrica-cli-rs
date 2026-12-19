@@ -964,3 +964,216 @@ fn stdout_closed_early_exits_0() {
     assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
     assert!(out.stderr.is_empty(), "{}", text(&out.stderr));
 }
+
+#[test]
+fn fresh_keeps_no_cache_until_accepted() {
+    let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let fake = Fake::start(vec![
+        Reply::text(429, "queue full"),
+        wait(),
+        body(200, csv(1)),
+    ]);
+    let target = dir.path().join("e.csv");
+    let out = logs(
+        &fake,
+        &home,
+        &[&["events", "--fresh"][..], &DAY, &["-o", path_arg(&target)]].concat(),
+    );
+    assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
+    let headers: Vec<Option<String>> = fake
+        .requests()
+        .iter()
+        .map(|r| r.header("cache-control").map(str::to_string))
+        .collect();
+    assert_eq!(
+        headers,
+        [
+            Some("no-cache".to_string()),
+            Some("no-cache".to_string()),
+            None
+        ]
+    );
+}
+
+#[test]
+fn fresh_exit_6_hint_drops_fresh() {
+    let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let fake = Fake::start(vec![wait()]);
+    let target = dir.path().join("e.csv");
+    let out = logs(
+        &fake,
+        &home,
+        &[
+            &["events", "--fresh", "--wait", "0"][..],
+            &DAY,
+            &["-o", path_arg(&target)],
+        ]
+        .concat(),
+    );
+    assert_eq!(code(&out), Some(6));
+    assert!(
+        text(&out.stderr)
+            .ends_with("hint: still preparing — run the same command again without --fresh\n")
+    );
+}
+
+#[test]
+fn window_ending_today_asks_for_a_recent_file() {
+    let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let target = dir.path().join("e.csv");
+    let now = [("APPMETRICA_TEST_NOW", "2026-12-19T12:37:15Z")];
+    // Today's date written out: no app request, full day, but max-age.
+    let fake = Fake::start(vec![body(200, csv(1))]);
+    let out = logs_env(
+        &fake,
+        &home,
+        &now,
+        &[
+            "events",
+            "--from",
+            "2026-12-19",
+            "--to",
+            "2026-12-19",
+            "-o",
+            path_arg(&target),
+        ],
+    );
+    assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
+    let reqs = fake.requests();
+    assert_eq!(reqs.len(), 1);
+    assert_eq!(param(&reqs[0], "date_until"), Some("2026-12-19 23:59:59"));
+    assert_eq!(reqs[0].header("cache-control"), Some("max-age=600"));
+    // `--to today` and `--to 0daysAgo`: rounded app-local now, max-age.
+    for to in ["today", "0daysAgo"] {
+        let fake = Fake::start(vec![app(0), body(200, csv(1))]);
+        let out = logs_env(
+            &fake,
+            &home,
+            &now,
+            &[
+                "events",
+                "--from",
+                "yesterday",
+                "--to",
+                to,
+                "-o",
+                path_arg(&target),
+            ],
+        );
+        assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
+        let export = &fake.requests()[1];
+        assert_eq!(
+            param(export, "date_since"),
+            Some("2026-12-18 00:00:00"),
+            "{to}"
+        );
+        assert_eq!(
+            param(export, "date_until"),
+            Some("2026-12-19 12:30:00"),
+            "{to}"
+        );
+        assert_eq!(export.header("cache-control"), Some("max-age=600"), "{to}");
+    }
+}
+
+#[test]
+fn from_today_just_after_midnight_is_usage_error() {
+    let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let fake = Fake::start(vec![app(10_800)]);
+    let target = dir.path().join("e.csv");
+    // 21:05 UTC is 00:05 at +03:00: the rounded end equals the start.
+    let out = logs_env(
+        &fake,
+        &home,
+        &[("APPMETRICA_TEST_NOW", "2026-12-19T21:05:00Z")],
+        &["events", "--from", "today", "-o", path_arg(&target)],
+    );
+    assert_eq!(code(&out), Some(2));
+    assert!(
+        text(&out.stderr).ends_with("hint: use --from yesterday\n"),
+        "{}",
+        text(&out.stderr)
+    );
+    assert_eq!(fake.requests().len(), 1, "only the app request");
+}
+
+#[test]
+fn status_420_and_network_error_then_200() {
+    let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let target = dir.path().join("e.csv");
+    // A header line without a colon: the client cannot parse the answer (a transport error).
+    let broken = Reply::text(200, "x").header("X-Broken", "a\r\nnot a header");
+    let fake = Fake::start(vec![
+        Reply::text(420, "enhance your calm"),
+        broken,
+        body(200, csv(2)),
+    ]);
+    let out = logs(
+        &fake,
+        &home,
+        &[&["events"][..], &DAY, &["-o", path_arg(&target)]].concat(),
+    );
+    assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
+    let err = text(&out.stderr);
+    assert!(
+        err.contains("logs: HTTP 420, the queue of 3 exports per app is full; waiting… 0s"),
+        "{err}"
+    );
+    assert!(err.contains("logs: network error; retrying… 5s"), "{err}");
+    assert_eq!(fake.requests().len(), 3);
+    assert!(err.contains("rows 2"));
+}
+
+#[test]
+fn users_part_file_is_never_touched() {
+    let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let target = dir.path().join("e.csv");
+    let own = dir.path().join("e.csv.part");
+    fs::write(&own, "mine").unwrap();
+    let data = csv(30);
+    let fake = Fake::start(vec![
+        Reply {
+            cut_after: Some(10),
+            ..body(200, data.clone())
+        },
+        body(200, data.clone()),
+    ]);
+    let args = [&["events"][..], &DAY, &["-o", path_arg(&target)]].concat();
+    assert_eq!(code(&logs(&fake, &home, &args)), Some(7));
+    assert_eq!(code(&logs(&fake, &home, &args)), Some(0));
+    assert_eq!(fs::read_to_string(&own).unwrap(), "mine");
+    assert_eq!(fs::read(&target).unwrap(), data);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+}
+
+#[test]
+fn profiles_params_are_not_counted_as_filters() {
+    let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let fake = Fake::start(vec![body(200, b"profile_id\n1\n".to_vec())]);
+    let target = dir.path().join("p.csv");
+    let out = logs(
+        &fake,
+        &home,
+        &[
+            &["profiles_v2", "--fields", "profile_id"][..],
+            &DAY,
+            &[
+                "--where",
+                "version=2",
+                "--where",
+                "update_timestamp=1700000000",
+                "--where",
+                "os_name=ios",
+                "-o",
+                path_arg(&target),
+            ],
+        ]
+        .concat(),
+    );
+    assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
+    assert!(
+        !text(&out.stderr).contains("warning"),
+        "{}",
+        text(&out.stderr)
+    );
+}
