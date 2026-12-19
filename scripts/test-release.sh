@@ -16,8 +16,11 @@ cat > "$tmp/bin/cargo" <<'EOF'
 #!/usr/bin/env bash
 echo "cargo $*" >> "$STUB_LOG"
 case "$*" in
+  "+"*) [ -z "${STUB_NO_MSRV:-}" ] || exit 1 ;;
   "package --list"*) printf '%s\n' Cargo.toml Cargo.toml.orig Cargo.lock src/main.rs ;;
-  "publish --locked") printf '%s' "${CARGO_REGISTRY_TOKEN-}" > "$STUB_TOKEN_SEEN" ;;
+  # A hook into the middle of the checks: fail them, or move HEAD or origin meanwhile.
+  "test --locked") [ -z "${STUB_DURING_TEST:-}" ] || bash -c "$STUB_DURING_TEST" || exit 1 ;;
+  "publish --locked --no-verify") printf '%s' "${CARGO_REGISTRY_TOKEN-}" > "$STUB_TOKEN_SEEN" ;;
 esac
 EOF
 cat > "$tmp/bin/gitleaks" <<'EOF'
@@ -107,17 +110,48 @@ mv "$tmp/private.toml" local/gitleaks-private.toml
 STUB_DIST_VERSION=0.0.1 expect 1 "is not the pinned $dist_pin"
 no_tag_anywhere "wrong dist"
 
+STUB_NO_MSRV=1 expect 1 "toolchain"
+no_tag_anywhere "missing MSRV toolchain"
+
+STUB_DURING_TEST="exit 1" expect 1 "cargo test --locked"
+no_tag_anywhere "failing check" checks-ran
+
+STUB_DURING_TEST="git commit -q --allow-empty -m unchecked" expect 1 "HEAD moved during the checks"
+no_tag_anywhere "HEAD moved" checks-ran
+git reset -q --hard origin/main
+
+git -C "$tmp/other" pull -q --ff-only origin main
+export STUB_OTHER="$tmp/other"
+# shellcheck disable=SC2016 # expanded by the stub's bash -c
+STUB_DURING_TEST='git -C "$STUB_OTHER" -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m moved && git -C "$STUB_OTHER" push -q origin main' \
+  expect 1 "rejected"
+origin_has_tag && fail "origin moved: the tag was pushed without main"
+git tag -d "$tag" >/dev/null
+git pull -q --ff-only origin main
+
 expect 0 "dry run: all checks done" --dry-run
 no_tag_anywhere "dry run" checks-ran
 for check in "cargo fmt --check" "cargo test --locked" "check --locked --all-targets" \
+  "cargo clippy --all-targets --locked -- -D warnings" \
   "gitleaks git" "local/gitleaks-private.toml" "cargo package --list" "dist plan --tag $tag" \
   "cargo publish --dry-run --locked"; do
   grep -qF -- "$check" "$STUB_LOG" || fail "dry run did not run: $check"
 done
 
 expect 1 "does not exist locally" --publish
+git tag -a "$tag" -m test HEAD~1
+expect 1 "does not point at HEAD" --publish
+git tag -d "$tag" >/dev/null
+git tag -a "$tag" -m test
+expect 1 "is not on origin at HEAD" --publish
+git tag -d "$tag" >/dev/null
+git tag -a "$tag" -m test HEAD~1 && git push -q origin "$tag" && git tag -d "$tag" >/dev/null
+git tag -a "$tag" -m test
+expect 1 "is not on origin at HEAD" --publish
+git tag -d "$tag" >/dev/null && git push -q origin ":refs/tags/$tag"
 
 expect 0 "pushed $tag"
+grep -qF "cargo publish --dry-run --locked" "$STUB_LOG" || fail "the real run pushed without the checks"
 [ "$(git ls-remote origin "refs/tags/$tag^{}" | cut -f1)" = "$(git rev-parse HEAD)" ] || fail "origin has no $tag at HEAD"
 [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)" ] || fail "origin main is not HEAD"
 expect 1 "already exists locally"
@@ -125,6 +159,7 @@ expect 1 "already exists locally"
 expect 1 "no CARGO_REGISTRY_TOKEN in .env" --publish
 echo "CARGO_REGISTRY_TOKEN=$secret" > .env
 expect 0 "published appmetrica-cli-rs $version" --publish
+grep -qF "cargo publish --dry-run --locked" "$STUB_LOG" || fail "--publish skipped the dry run"
 [ "$(cat "$STUB_TOKEN_SEEN" 2>/dev/null)" = "$secret" ] || fail "cargo publish did not get the token in its environment"
 grep -qF -- "$secret" "$STUB_LOG" && fail "the token is in cargo's argv"
 grep -qF -- "$secret" "$tmp/out" && fail "the token is in the output"

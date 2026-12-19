@@ -8,6 +8,9 @@
 #   scripts/release.sh --publish  # crates.io only, for v<version> already tagged at HEAD
 #                                 # (the owner's explicit yes first; uses CARGO_REGISTRY_TOKEN from .env)
 #
+# --publish runs only while main is still at the tag: publish before anything else lands
+# on main, or publish that version by hand from the tag later.
+#
 # Recovery: a release that fails after the tag push becomes the next patch version;
 # tags are never deleted.
 set -euo pipefail
@@ -61,8 +64,9 @@ if [ "$mode" = publish ]; then
   grep -qs '^CARGO_REGISTRY_TOKEN=.' .env ||
     die "no CARGO_REGISTRY_TOKEN in .env (hint: add a line CARGO_REGISTRY_TOKEN=<crates.io token> to the gitignored .env)"
   run cargo publish --dry-run --locked
-  note "\$ cargo publish --locked (CARGO_REGISTRY_TOKEN from .env)"
-  CARGO_REGISTRY_TOKEN="$(sed -n 's/^CARGO_REGISTRY_TOKEN=//p' .env | head -1)" cargo publish --locked
+  # The dry run just built this commit; --no-verify keeps the token away from every build script.
+  note "\$ cargo publish --locked --no-verify (CARGO_REGISTRY_TOKEN from .env)"
+  CARGO_REGISTRY_TOKEN="$(sed -n 's/^CARGO_REGISTRY_TOKEN=//p' .env | head -1)" cargo publish --locked --no-verify
   note "published appmetrica-cli-rs $version on crates.io"
   exit 0
 fi
@@ -106,11 +110,13 @@ else
 fi
 run cargo publish --dry-run --locked
 clean
+[ "$(git rev-parse HEAD)" = "$head" ] || die "HEAD moved during the checks"
 
 if [ "$mode" = dry ]; then
-  note "dry run: all checks done; would run: git tag -a $tag -m \"appmetrica-cli-rs $version\" && git push origin main $tag"
+  note "dry run: all checks done; would run: git tag -a $tag -m \"appmetrica-cli-rs $version\" $head && git push --atomic origin $head:refs/heads/main refs/tags/$tag"
   exit 0
 fi
-run git tag -a "$tag" -m "appmetrica-cli-rs $version"
-run git push origin main "$tag"
+# Tag and push exactly the checked commit; --atomic: no tag on origin unless main moves too.
+run git tag -a "$tag" -m "appmetrica-cli-rs $version" "$head"
+run git push --atomic origin "$head:refs/heads/main" "refs/tags/$tag"
 note "pushed $tag; dist's Release workflow builds it. crates.io waits for the owner's yes: $0 --publish"

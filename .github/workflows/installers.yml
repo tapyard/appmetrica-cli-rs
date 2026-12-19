@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm]
+        os: [macos-latest, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     env:
       TAG: ${{ needs.tag.outputs.tag }}
@@ -77,7 +77,8 @@ jobs:
         shell: pwsh
         run: |
           $env:CARGO_HOME = Join-Path $env:RUNNER_TEMP 'cargo'
-          $env:INSTALLER_NO_MODIFY_PATH = '1'
+          # The ps1 ignores INSTALLER_NO_MODIFY_PATH (its -NoModifyPath switch is never $null); this one it reads.
+          $env:APPMETRICA_CLI_RS_NO_MODIFY_PATH = '1'
           $url = "https://github.com/tapyard/appmetrica-cli-rs/releases/download/$env:TAG/appmetrica-cli-rs-installer.ps1"
           powershell -ExecutionPolicy Bypass -c "irm $url | iex"
           if ($LASTEXITCODE -ne 0) { throw "installer failed: $LASTEXITCODE" }
