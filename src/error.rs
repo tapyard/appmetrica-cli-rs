@@ -39,6 +39,9 @@ pub struct AppError {
     pub kind: ErrorKind,
     pub message: String,
     pub hint: Option<String>,
+    /// Set when writing a local file failed (not the server or the network), with the cause;
+    /// callers that own the path (e.g. a temp file) replace the advice.
+    pub local_write: Option<std::io::ErrorKind>,
 }
 
 impl AppError {
@@ -47,6 +50,7 @@ impl AppError {
             kind,
             message: message.into(),
             hint: None,
+            local_write: None,
         }
     }
 
@@ -72,6 +76,11 @@ impl AppError {
 
     pub fn network(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::Network, message)
+    }
+
+    pub fn with_local_write(mut self, kind: std::io::ErrorKind) -> Self {
+        self.local_write = Some(kind);
+        self
     }
 
     pub fn with_hint(mut self, hint: impl Into<String>) -> Self {

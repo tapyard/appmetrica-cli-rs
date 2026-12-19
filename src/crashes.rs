@@ -2,7 +2,7 @@
 //! `crashes` export (downloaded to a temp file that is always removed).
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -115,26 +115,8 @@ pub fn run(
         fresh: args.fresh,
         wait: args.wait,
     };
-    logs::export(client, &req, Output::File(temp.file()), progress).map_err(|e| {
-        if e.kind == ErrorKind::Preparing && is_relative(&args.from, &args.to) {
-            // The same relative dates may name other days on a later re-run.
-            let hint = e.hint.clone().unwrap_or_default();
-            e.with_hint(format!("{hint} (or pin the period: --from {from} --to {to})"))
-        } else if e.message.starts_with("cannot write ") || e.message.starts_with("cannot replace ")
-        {
-            // The export lives in a private temp dir that is removed on exit: nothing is kept.
-            AppError::network(format!(
-                "cannot write the export into the temp directory {}: {}",
-                temp.0.display(),
-                e.message.split(';').next().unwrap_or_default()
-            ))
-            .with_hint(
-                "free disk space there or point TMPDIR (TEMP on Windows) elsewhere, then run the command again",
-            )
-        } else {
-            e
-        }
-    })?;
+    logs::export(client, &req, Output::File(temp.file()), progress)
+        .map_err(|e| export_error(e, args, (&from, &to), &temp.0))?;
     attach_samples(&temp.file(), &mut groups, args)?;
     drop(temp);
     let lines = usize::try_from(args.stack_lines).unwrap_or(usize::MAX);
@@ -144,6 +126,30 @@ pub fn run(
         render_tsv(&groups, lines, out)
     };
     written.map_err(|e| AppError::usage(format!("cannot write output: {}", e.kind())))
+}
+
+/// The export's error as `crashes` reports it: exit 6 with relative dates also pins the resolved
+/// period; a local write failure names the temp directory (removed on exit, so nothing is kept)
+/// instead of an output path the command does not have.
+fn export_error(e: AppError, args: &CrashArgs, (from, to): (&str, &str), dir: &Path) -> AppError {
+    if e.kind == ErrorKind::Preparing && is_relative(&args.from, &args.to) {
+        // The same relative dates may name other days on a later re-run.
+        let hint = e.hint.clone().unwrap_or_default();
+        return e.with_hint(format!(
+            "{hint} (or pin the period: --from {from} --to {to})"
+        ));
+    }
+    match e.local_write {
+        Some(kind) => AppError::network(format!(
+            "cannot write the export into the temp directory {}: {kind}",
+            dir.display()
+        ))
+        .with_hint(
+            "free disk space there or point TMPDIR (TEMP on Windows) elsewhere, then run the command again",
+        )
+        .with_local_write(kind),
+        None => e,
+    }
 }
 
 /// Whether a date form depends on the day it runs (anything but `YYYY-MM-DD`).
@@ -484,6 +490,52 @@ mod tests {
             wait: Duration::from_secs(90),
             fresh: false,
         }
+    }
+
+    #[test]
+    fn export_errors_as_crashes_reports_them() {
+        let dir = Path::new("/tmp/appmetrica-cli-rs-crashes-1");
+        let days = ("2026-11-24", "2026-11-30");
+        let full = std::io::Error::from(std::io::ErrorKind::StorageFull);
+        let target = Path::new("/tmp/x/crashes.csv");
+        let part = Path::new("/tmp/x/crashes.csv.1-2-3.part");
+        for engine in [
+            logs::write_error(target, &full),
+            logs::rename_error(target, part, &full),
+        ] {
+            let e = export_error(engine, &args(), days, dir);
+            assert_eq!(e.kind, ErrorKind::Network);
+            assert!(
+                e.message
+                    .starts_with("cannot write the export into the temp directory /tmp/")
+            );
+            assert!(
+                !e.message.contains("kept") && !e.message.contains(".part"),
+                "{}",
+                e.message
+            );
+            assert!(e.hint.unwrap().contains("TMPDIR"));
+        }
+        // A cut body and other errors pass through.
+        let cut = AppError::network("the export body was cut: closed").with_hint("run again");
+        assert_eq!(export_error(cut.clone(), &args(), days, dir), cut);
+        // Exit 6: relative dates (the defaults) pin the period, absolute ones do not.
+        let preparing = AppError::preparing("not ready").with_hint("still preparing");
+        assert_eq!(
+            export_error(preparing.clone(), &args(), days, dir)
+                .hint
+                .as_deref(),
+            Some("still preparing (or pin the period: --from 2026-11-24 --to 2026-11-30)")
+        );
+        let absolute = CrashArgs {
+            from: "2026-11-24".into(),
+            to: "2026-11-30".into(),
+            ..args()
+        };
+        assert_eq!(
+            export_error(preparing.clone(), &absolute, days, dir),
+            preparing
+        );
     }
 
     #[test]

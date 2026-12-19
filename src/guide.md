@@ -96,9 +96,9 @@ appmetrica-cli-rs catalog cr --grep version
   `--wait` (default 90s). Exit 6 = still preparing: run the same command again, without
   `--fresh`; with relative dates, pin the window the hint prints (`--from "…" --to "…"`).
 - Big exports: `--wait 30m`, run in the background, check the summary line on stderr.
-- A window that is over reuses the server's file; one that may still be open asks for a file at
-  most 10 minutes old. `--fresh` forces a new one. Exit 5 = queue of 3 exports per app is full:
-  `logs queue --app 1234567`.
+- A window that may still be open asks for a file at most 10 minutes old; a closed one reuses a
+  file built after it closed (≈ 36 h after its end), later any file the server keeps. `--fresh`
+  forces a new one. Exit 5 = queue of 3 exports per app is full: `logs queue --app 1234567`.
 - `--where field=value` filters on the server (equality; several combine with AND); `--limit N`
   caps rows (which rows is not guaranteed).
 - Rows carry device and profile ids: keep export files local, out of repos and chats.

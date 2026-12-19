@@ -1231,3 +1231,33 @@ fn recent_past_window_refuses_files_built_before_its_end() {
     assert_eq!(reqs[0].header("cache-control"), Some("max-age=14401"));
     assert_eq!(reqs[1].header("cache-control"), None);
 }
+
+#[test]
+fn max_age_grows_per_poll_after_a_window_ends() {
+    // A daily run at 12:00 UTC for yesterday: the window ended everywhere at 11:59:59, so the
+    // first request allows a 1 s old file; later polls allow the file built since.
+    let (home, dir) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let target = dir.path().join("e.csv");
+    let now = [("APPMETRICA_TEST_NOW", "2026-12-19T12:00:00Z")];
+    for (fresh, first) in [(false, "max-age=1"), (true, "no-cache")] {
+        let fake = Fake::start(vec![wait(), wait(), body(200, csv(1))]);
+        let mut args = vec!["events", "--from", "2026-12-18", "--to", "2026-12-18"];
+        if fresh {
+            args.push("--fresh");
+        }
+        args.extend(["-o", path_arg(&target)]);
+        let out = logs_env(&fake, &home, &now, &args);
+        assert_eq!(code(&out), Some(0), "{}", text(&out.stderr));
+        let reqs = fake.requests();
+        let headers: Vec<Option<&str>> = reqs.iter().map(|r| r.header("cache-control")).collect();
+        assert_eq!(
+            headers,
+            [Some(first), Some("max-age=6"), Some("max-age=16")]
+        );
+        // The request itself never changes.
+        assert!(
+            reqs.iter()
+                .all(|r| r.path == reqs[0].path && r.query == reqs[0].query)
+        );
+    }
+}

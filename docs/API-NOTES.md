@@ -212,6 +212,9 @@ stdout, stderr and export file.
   `…_datetime` is `YYYY-MM-DD HH:MM:SS`, `os_version` mixes `17`, `17.4` and `17.4.1`,
   `profile_id` is often empty.
 - `logs queue` with no running export → 200 `[]`.
+- Unverified: whether the server measures a file's age from the start or the end of its build.
+  If from the start, a build longer than 10 minutes under `max-age=600` (rolling windows) would
+  be re-queued on the next poll.
 
 ### Data Stream and Push (an app without Data Stream or push groups)
 

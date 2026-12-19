@@ -130,8 +130,9 @@ appmetrica-cli-rs crashes --app 1234567 --from 2026-11-24 --to 2026-11-30 --os i
   30 s within `--wait`, default 90s). Exit 6 means still preparing: run the same command again
   (without `--fresh`); with relative dates the hint also prints the absolute window to pin.
 - Dates are in the app's time zone; an end of `now`/`today` is rounded down to 10 minutes. A
-  window that may still be open asks the server for a file at most 10 minutes old; a closed one
-  reuses the server's file; `--fresh` forces a new one.
+  window that may still be open asks the server for a file at most 10 minutes old. A closed
+  window reuses the server's file only if it was built after the window closed (for about 36 h
+  after its end); after that, any file the server still keeps. `--fresh` forces a new one.
 - `--fields default` (the default) is the table's preset (`catalog logs <table>`). `--where` filters
   on the server and several combine with AND; `--limit N` caps rows.
 - Export bodies are written verbatim (no secrets filter): they are the rows you asked for, with

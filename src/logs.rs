@@ -173,8 +173,8 @@ pub fn export(
         eprintln!("{}", crate::printable(&client.redact(&warning), &[]));
     }
     check_output(&out)?;
-    let window = window(client, req)?;
-    let cache = window.as_ref().and_then(|w| w.cache.clone());
+    let started = now();
+    let window = window(client, req, started)?;
     let mut query: Vec<(&str, String)> = vec![("application_id", req.app.to_string())];
     if let Some(w) = &window {
         query.push(("date_since", w.since.clone()));
@@ -201,11 +201,10 @@ pub fn export(
     let mut no_cache = req.fresh;
     loop {
         let mut headers = vec![("Accept", "*/*".to_string())];
-        // A past window reuses the last file the server built (no header at all).
-        if no_cache {
-            headers.push(("Cache-Control", "no-cache".to_string()));
-        } else if let Some(cache) = &cache {
-            headers.push(("Cache-Control", cache.clone()));
+        // Per request: a `max-age` counted from the window's end grows while the server builds.
+        let at = started + TimeDelta::from_std(pacer.elapsed()).unwrap_or(TimeDelta::zero());
+        if let Some(cache) = cache_header(window.as_ref(), no_cache, at) {
+            headers.push(("Cache-Control", cache));
         }
         let pending = match client.get_raw(&path, &query, &headers) {
             Err(e) if e.kind == ErrorKind::Network => Pending::Network(e.message),
@@ -511,13 +510,18 @@ pub fn check_output(out: &Output) -> Result<(), AppError> {
 struct Window {
     since: String,
     until: String,
-    /// `Cache-Control` for the polls (see `cache_control`); `None` reuses the server's last file.
-    cache: Option<String>,
+    /// The end as given and as resolved, for `cache_control` at each request.
+    end: When,
+    until_at: NaiveDateTime,
     /// Some date was relative, so a re-run later may resolve to another window.
     relative: bool,
 }
 
-fn window(client: &Client, req: &ExportReq) -> Result<Option<Window>, AppError> {
+fn window(
+    client: &Client,
+    req: &ExportReq,
+    now: DateTime<Utc>,
+) -> Result<Option<Window>, AppError> {
     let Some(from) = req.from.as_deref() else {
         return Ok(None);
     };
@@ -529,16 +533,25 @@ fn window(client: &Client, req: &ExportReq) -> Result<Option<Window>, AppError> 
     } else {
         0
     };
-    let now = now();
     let (since, until) = resolve_window(from, to, offset, now)?;
     let until_at = NaiveDateTime::parse_from_str(&until, TIME_FORMAT)
         .map_err(|_| AppError::usage(format!("--to resolves to an invalid time {until}")))?;
     Ok(Some(Window {
-        cache: cache_control(end, until_at, now),
+        end,
+        until_at,
         since,
         until,
         relative,
     }))
+}
+
+/// The `Cache-Control` of a request sent at `now`: `no-cache` while `--fresh` holds, else the
+/// window's rule; `None` (no header) reuses the server's last file.
+fn cache_header(window: Option<&Window>, no_cache: bool, now: DateTime<Utc>) -> Option<String> {
+    if no_cache {
+        return Some("no-cache".to_string());
+    }
+    window.and_then(|w| cache_control(w.end, w.until_at, now))
 }
 
 /// Which server file a window may reuse. A rolling end (`now`, `today`, `0daysAgo`) or a window
@@ -796,18 +809,7 @@ pub fn write_stream(body: &mut dyn Read, out: &Output, count: Count) -> Result<W
             file.sync_all().map_err(|e| write_error(&part, &e))?;
             drop(file);
             guard.0 = None;
-            fs::rename(&part, path).map_err(|e| {
-                AppError::network(format!(
-                    "cannot replace {}: {}; the complete export is kept as {}",
-                    path.display(),
-                    e.kind(),
-                    part.display()
-                ))
-                .with_hint(format!(
-                    "close {} or pick another name, then rename the .part file",
-                    path.display()
-                ))
-            })?;
+            fs::rename(&part, path).map_err(|e| rename_error(path, &part, &e))?;
             Ok(written)
         }
     }
@@ -840,9 +842,25 @@ impl Drop for PartGuard {
 }
 
 /// A local write failure after the request was answered: a re-run once the cause is fixed.
-fn write_error(path: &Path, e: &io::Error) -> AppError {
+pub fn write_error(path: &Path, e: &io::Error) -> AppError {
     AppError::network(format!("cannot write {}: {}", path.display(), e.kind()))
         .with_hint("free disk space or choose another output path, then run the command again")
+        .with_local_write(e.kind())
+}
+
+/// The final rename failed: the complete download stays as `part`.
+pub fn rename_error(path: &Path, part: &Path, e: &io::Error) -> AppError {
+    AppError::network(format!(
+        "cannot replace {}: {}; the complete export is kept as {}",
+        path.display(),
+        e.kind(),
+        part.display()
+    ))
+    .with_hint(format!(
+        "close {} or pick another name, then rename the .part file",
+        path.display()
+    ))
+    .with_local_write(e.kind())
 }
 
 enum Fail {
@@ -1274,6 +1292,30 @@ mod tests {
                 .starts_with(&format!("e.csv.{}-", std::process::id()))
         );
         assert!(a.to_string_lossy().ends_with(".part"));
+    }
+
+    #[test]
+    fn cache_header_grows_per_request() {
+        let until_at = NaiveDateTime::parse_from_str("2026-12-18 23:59:59", TIME_FORMAT).unwrap();
+        let w = Window {
+            since: "2026-12-18 00:00:00".into(),
+            until: "2026-12-18 23:59:59".into(),
+            end: When::Yesterday,
+            until_at,
+            relative: true,
+        };
+        let t0 = utc("2026-12-19T12:00:00Z");
+        let at = |secs: i64| cache_header(Some(&w), false, t0 + TimeDelta::seconds(secs));
+        // A daily run just after the window ended everywhere: a file built during the run's
+        // own polls is accepted because the allowed age grows with each request.
+        assert_eq!(at(0).as_deref(), Some("max-age=1"));
+        assert_eq!(at(5).as_deref(), Some("max-age=6"));
+        assert_eq!(at(35).as_deref(), Some("max-age=36"));
+        assert_eq!(
+            cache_header(Some(&w), true, t0).as_deref(),
+            Some("no-cache")
+        );
+        assert_eq!(cache_header(None, false, t0), None);
     }
 
     #[test]
