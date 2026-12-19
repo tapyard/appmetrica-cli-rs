@@ -9,6 +9,8 @@ repository = "https://github.com/tapyard/appmetrica-cli-rs"
 readme = "README.md"
 keywords = ["appmetrica", "analytics", "cli", "yandex"]
 categories = ["command-line-utilities"]
+# The crate holds only what builds the binary; scripts/check-package.sh asserts the list.
+include = ["/src/**", "/data/**", "/README.md", "/LICENSE", "/Cargo.toml", "/Cargo.lock"]
 
 [dependencies]
 chrono = "0.4"
@@ -29,4 +31,9 @@ tempfile = "3"
 
 [profile.release]
 strip = true
+lto = "thin"
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
 lto = "thin"

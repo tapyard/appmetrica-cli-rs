@@ -1,0 +1,115 @@
+# Runs the published shell and PowerShell installers of a Release and checks the binary.
+# Called by dist's release.yml after the Release is announced (post-announce-jobs);
+# workflow_dispatch reruns it for an existing tag once this file is on the default branch.
+# No AppMetrica request is ever made: the token is a dummy and the host is a closed port.
+name: Installers
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - id: tag
+        env:
+          PLAN: ${{ inputs.plan }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ -n "$PLAN" ]; then
+            tag="$(printf '%s' "$PLAN" | jq -r '.announcement_tag')"
+          else
+            tag="$INPUT_TAG"
+          fi
+          case "$tag" in
+            v[0-9]*) ;;
+            *) echo "unexpected tag: '$tag'" >&2; exit 1 ;;
+          esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  shell:
+    needs: tag
+    name: shell (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ needs.tag.outputs.tag }}
+      VERSION: ${{ needs.tag.outputs.version }}
+    steps:
+      - name: Install with the shell installer
+        run: |
+          export CARGO_HOME="$RUNNER_TEMP/cargo"
+          export INSTALLER_NO_MODIFY_PATH=1
+          curl --proto '=https' --tlsv1.2 -LsSf \
+            "https://github.com/tapyard/appmetrica-cli-rs/releases/download/$TAG/appmetrica-cli-rs-installer.sh" | sh
+          out="$("$CARGO_HOME/bin/appmetrica-cli-rs" --version)"
+          echo "$out"
+          [ "$out" = "appmetrica-cli-rs $VERSION" ]
+
+  powershell:
+    needs: tag
+    runs-on: windows-latest
+    env:
+      TAG: ${{ needs.tag.outputs.tag }}
+      VERSION: ${{ needs.tag.outputs.version }}
+    steps:
+      - name: Install with the PowerShell installer
+        shell: pwsh
+        run: |
+          $env:CARGO_HOME = Join-Path $env:RUNNER_TEMP 'cargo'
+          $env:INSTALLER_NO_MODIFY_PATH = '1'
+          $url = "https://github.com/tapyard/appmetrica-cli-rs/releases/download/$env:TAG/appmetrica-cli-rs-installer.ps1"
+          powershell -ExecutionPolicy Bypass -c "irm $url | iex"
+          if ($LASTEXITCODE -ne 0) { throw "installer failed: $LASTEXITCODE" }
+          $exe = Join-Path $env:CARGO_HOME 'bin\appmetrica-cli-rs.exe'
+          "EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $out = & $exe --version
+          $out
+          if ($out -ne "appmetrica-cli-rs $env:VERSION") { throw "unexpected version: $out" }
+
+      - name: Token file under a spaced APPDATA
+        shell: pwsh
+        run: |
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP 'app data'
+          New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
+          Remove-Item Env:APPMETRICA_TOKEN -ErrorAction SilentlyContinue
+          # A dummy token; the host is a closed local port, so nothing reaches AppMetrica.
+          $env:APPMETRICA_HOST = 'http://127.0.0.1:9'
+          'ci-dummy-token' | & $env:EXE auth set
+          if ($LASTEXITCODE -ne 0) { throw "auth set failed: $LASTEXITCODE" }
+          $file = Join-Path $env:APPDATA 'appmetrica-cli-rs\token.json'
+          if (-not (Test-Path -LiteralPath $file)) { throw "missing $file" }
+          $status = & $env:EXE auth status
+          "auth status exit: $LASTEXITCODE"
+          $status
+          if (-not ($status -contains "source: file $file")) { throw "source line does not name $file" }
+          $global:LASTEXITCODE = 0
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Static CRT (no VCRUNTIME140.dll)
+        shell: pwsh
+        run: |
+          $deps = dumpbin /dependents $env:EXE
+          $deps
+          if ($deps -match 'VCRUNTIME140') { throw "the binary depends on VCRUNTIME140.dll" }

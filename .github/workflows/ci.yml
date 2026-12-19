@@ -46,3 +46,38 @@ jobs:
           tar -xzf "$archive" gitleaks
       - name: Scan full history
         run: ./gitleaks git . --config .gitleaks.toml --redact -v --log-opts=--all
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@1.89
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --locked --all-targets
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Package holds only the allowed files
+        run: scripts/check-package.sh
+
+  dist-plan:
+    runs-on: ubuntu-latest
+    env:
+      # Must equal cargo-dist-version in dist-workspace.toml.
+      DIST_VERSION: 0.34.0
+      DIST_SHA256: 7fee44ff3ff71ed0064b32d4ec62fee6b58bd37c5887b12a86aedddc5af0c7b5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install dist (pinned, checksum verified)
+        run: |
+          archive="cargo-dist-x86_64-unknown-linux-gnu.tar.xz"
+          curl -fsSLO "https://github.com/axodotdev/cargo-dist/releases/download/v${DIST_VERSION}/$archive"
+          echo "${DIST_SHA256}  $archive" | sha256sum -c -
+          tar -xJf "$archive" --strip-components=1 cargo-dist-x86_64-unknown-linux-gnu/dist
+          grep -qx "cargo-dist-version = \"${DIST_VERSION}\"" dist-workspace.toml
+      - name: dist plan (fails if release.yml is stale)
+        run: ./dist plan --tag "v$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')"
