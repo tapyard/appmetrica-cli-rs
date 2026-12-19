@@ -375,3 +375,53 @@ fn header_scrub_keeps_crashes_output_whole() {
         }
     }
 }
+
+#[test]
+fn header_scrub_covers_keys_and_nested_cells() {
+    let home = TempDir::new().unwrap();
+    let body = json!({
+        "Authorization: Bearer synthetic-one": 1,
+        "Authorization: Bearer synthetic-two": 2,
+        "kept": { "authorization: synthetic-three": [3] },
+    });
+    let events = json!({ "events": [
+        { "name": "First", "meta": { "note": HEADER_LIKE, "count": 3 } },
+        { "name": "Second", "meta": { "Authorization: Bearer synthetic-key": 4, "count": 5 } },
+    ]});
+    let fake = Fake::start(vec![
+        Reply::json(200, &body),
+        Reply::json(200, &events),
+        Reply::json(200, &events),
+    ]);
+
+    let out = run(&fake, &home, &["get", "/x"]);
+    assert_clean(&out, "synthetic-");
+    let doc: Value = serde_json::from_slice(&out.stdout).expect("get parses");
+    assert_eq!(
+        doc,
+        json!({
+            "Authorization: <redacted>": 1,
+            "Authorization: <redacted>#2": 2,
+            "kept": { "authorization: <redacted>": [3] },
+        })
+    );
+
+    let list = ["events-list", "--app", "1234567"];
+    let out = run(&fake, &home, &[&list[..], &["--json"]].concat());
+    assert_clean(&out, "something");
+    assert_clean(&out, "synthetic-");
+    let doc: Value = serde_json::from_slice(&out.stdout).expect("events-list --json parses");
+    assert_eq!(
+        doc["rows"],
+        json!([
+            ["First", r#"{"note":"Authorization: <redacted>","count":3}"#],
+            ["Second", r#"{"Authorization: <redacted>":4,"count":5}"#],
+        ])
+    );
+    let out = run(&fake, &home, &list);
+    assert_eq!(
+        text(&out.stdout),
+        "name\tmeta\nFirst\t{\"note\":\"Authorization: <redacted>\",\"count\":3}\n\
+         Second\t{\"Authorization: <redacted>\":4,\"count\":5}\n# rows 2\n"
+    );
+}

@@ -139,12 +139,32 @@ pub fn redact_headers(s: &str) -> String {
     out
 }
 
-/// `redact_headers` on every string value of `v`, at any depth.
+fn has_header(s: &str) -> bool {
+    s.to_ascii_lowercase().contains(AUTH_HEADER)
+}
+
+/// `redact_headers` on every string of `v`, at any depth: values and object keys. Keys that
+/// become equal by masking are kept apart with `#2`, `#3`…, so no value is dropped; the order
+/// of keys stays.
 pub fn redact_header_values(v: &mut Value) {
     match v {
-        Value::String(s) if s.to_ascii_lowercase().contains(AUTH_HEADER) => *s = redact_headers(s),
+        Value::String(s) if has_header(s) => *s = redact_headers(s),
         Value::Array(items) => items.iter_mut().for_each(redact_header_values),
-        Value::Object(map) => map.values_mut().for_each(redact_header_values),
+        Value::Object(map) => {
+            map.values_mut().for_each(redact_header_values);
+            if map.keys().any(|k| has_header(k)) {
+                for (key, value) in std::mem::take(map) {
+                    let masked = redact_headers(&key);
+                    let mut name = masked.clone();
+                    let mut n = 2;
+                    while map.contains_key(&name) {
+                        name = format!("{masked}#{n}");
+                        n += 1;
+                    }
+                    map.insert(name, value);
+                }
+            }
+        }
         _ => {}
     }
 }
@@ -333,6 +353,21 @@ mod tests {
             v,
             json!({"events":[{"name":"Authorization: <redacted>"},{"name":"Second"}],
                 "note":"a\nauthorization: <redacted>\nb","n":1})
+        );
+    }
+
+    #[test]
+    fn header_keys_are_masked_without_dropping_values() {
+        let mut v = json!({
+            "Authorization: Bearer one": 1,
+            "plain": {"authorization: two": [{"Authorization: three": "x"}]},
+            "Authorization: Bearer four": 4,
+            "Authorization: <redacted>#2": 5,
+        });
+        redact_header_values(&mut v);
+        assert_eq!(
+            serde_json::to_string(&v).unwrap(),
+            r#"{"Authorization: <redacted>":1,"plain":{"authorization: <redacted>":[{"Authorization: <redacted>":"x"}]},"Authorization: <redacted>#2":4,"Authorization: <redacted>#3":5}"#
         );
     }
 

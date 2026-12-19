@@ -220,7 +220,7 @@ mod tests {
                     Cell::Int(2),
                     Cell::Null,
                     Cell::Str("x".into()),
-                    Cell::Str("[\"t\"]".into())
+                    Cell::Json(json!(["t"]))
                 ],
             ]
         );
@@ -255,7 +255,7 @@ mod tests {
                     Cell::Str("logs_api_availability_status".into()),
                     Cell::Str("enabled".into())
                 ],
-                vec![Cell::Str("partial".into()), Cell::Str("[\"x\"]".into())],
+                vec![Cell::Str("partial".into()), Cell::Json(json!(["x"]))],
             ]
         );
         assert!(status_table(&json!([1])).is_err());
@@ -267,7 +267,7 @@ mod tests {
         assert_eq!(t.columns, ["a", "b"]);
         assert_eq!(
             t.rows,
-            [vec![Cell::Str("[1]".into()), Cell::Str("[2]".into())]]
+            [vec![Cell::Json(json!([1])), Cell::Json(json!([2]))]]
         );
     }
 
