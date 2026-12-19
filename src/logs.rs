@@ -1,0 +1,1244 @@
+//! Logs API exports: one engine for `logs <table>` and `crashes`. It sends the same GET until the
+//! file is ready, then streams the body to `<FILE>.part` (renamed when complete) or to stdout.
+//! Export bodies are data and are written verbatim (no secrets filter, no token pass).
+
+use std::fmt;
+use std::fs::{self, File};
+use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use chrono::{DateTime, Days, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, Timelike, Utc};
+use clap::ValueEnum;
+use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use serde_json::Value;
+
+use crate::catalog;
+use crate::client::{Client, excerpt};
+use crate::error::{AppError, ErrorKind};
+use crate::mgmt;
+use crate::output::{Cell, Table};
+
+/// Documented in the Logs API reference as "List of active export requests".
+pub const QUEUE_PATH: &str = "/logs/v1/export/get_active_queries";
+/// Poll delays after 202, 429/420, 5xx and network errors; the last one repeats.
+const BACKOFF: [Duration; 4] = [
+    Duration::from_secs(5),
+    Duration::from_secs(10),
+    Duration::from_secs(20),
+    Duration::from_secs(30),
+];
+/// The server reuses a file of a rolling window (ending now) built at most this long ago.
+const MAX_AGE: &str = "max-age=600";
+const HEAD_CELL_CHARS: usize = 200;
+const TIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
+const RERUN_HINT: &str = "run the same command again";
+const CUT_HINT: &str = "run the same command again — the server keeps the file for 24 h";
+/// Request parameters the CLI sends itself, with the flag that sets them.
+const RESERVED: [(&str, &str); 8] = [
+    ("application_id", "--app"),
+    ("date_since", "--from"),
+    ("date_until", "--to"),
+    ("date_dimension", "--by"),
+    ("fields", "--fields"),
+    ("limit", "--limit"),
+    ("skip_unavailable_shards", "--allow-partial"),
+    ("use_utf8_bom", "no flag; the CLI never sends it"),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum DateBy {
+    /// When the event happened on the device
+    Create,
+    /// When the server received it (sent as date_dimension=receive)
+    Receive,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Format {
+    Csv,
+    Json,
+}
+
+impl Format {
+    fn ext(self) -> &'static str {
+        match self {
+            Format::Csv => "csv",
+            Format::Json => "json",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ExportReq {
+    pub app: u64,
+    pub table: String,
+    /// Field names; empty or `["default"]` means the table's preset (`in_default`).
+    pub fields: Vec<String>,
+    pub limit: Option<u64>,
+    /// Required for every table that takes dates; must be `None` for `push_tokens`.
+    pub from: Option<String>,
+    /// `None` means `now`.
+    pub to: Option<String>,
+    pub by: DateBy,
+    /// Sent as `field=value` in this order.
+    pub wheres: Vec<(String, String)>,
+    pub format: Format,
+    pub allow_partial: bool,
+    pub fresh: bool,
+    pub wait: Duration,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Output {
+    File(PathBuf),
+    Stdout,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportResult {
+    /// `None` for stdout.
+    pub path: Option<PathBuf>,
+    /// Data rows (CSV records after the header, or elements of the JSON `data` array).
+    pub rows: u64,
+    pub bytes: u64,
+    pub prepared_in: Duration,
+    /// The `Shards-Unavailable` header, when sent.
+    pub shards_unavailable: Option<String>,
+    /// `(date_since, date_until)` as sent, app time zone; `None` for a table without dates.
+    pub window: Option<(String, String)>,
+    /// The reader of stdout closed the pipe before the end; counts cover what was written.
+    pub closed_early: bool,
+}
+
+impl ExportResult {
+    /// The one-line summary for stderr.
+    pub fn summary(&self) -> String {
+        let target = self
+            .path
+            .as_ref()
+            .map_or_else(|| "stdout".to_string(), |p| p.display().to_string());
+        let window = match &self.window {
+            Some((since, until)) => {
+                format!("times are app time zone, window {since} .. {until}")
+            }
+            None => "no date window".to_string(),
+        };
+        format!(
+            "{target} · rows {} · {} · prepared in {}s · shards unavailable: {} · {window}",
+            self.rows,
+            human_size(self.bytes),
+            self.prepared_in.as_secs(),
+            self.shards_unavailable.as_deref().unwrap_or("none"),
+        )
+    }
+}
+
+/// What `write_stream` counts while it writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Count {
+    #[cfg_attr(not(test), expect(dead_code, reason = "used by stream download"))]
+    Nothing,
+    CsvRows,
+    JsonRows,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Written {
+    pub bytes: u64,
+    pub rows: u64,
+    pub closed_early: bool,
+}
+
+/// Exports `req` into `out`: polls while the server prepares the file (within `req.wait`), then
+/// streams it. Warnings print on stderr always; progress lines only when `progress`. The app's
+/// time zone is fetched only when a date is relative (`today`, `yesterday`, `NdaysAgo`, `now`).
+pub fn export(
+    client: &Client,
+    req: &ExportReq,
+    out: Output,
+    progress: bool,
+) -> Result<ExportResult, AppError> {
+    let rules = rules(&req.table)?;
+    let fields = fields(req);
+    check(req, &rules)?;
+    for warning in warnings(req, &fields) {
+        eprintln!("{}", printable(&client.redact(&warning)));
+    }
+    check_output(&out)?;
+    let window = window(client, req, &rules)?;
+    let rolling = window.as_ref().is_some_and(|w| w.rolling);
+    let mut query: Vec<(&str, String)> = vec![("application_id", req.app.to_string())];
+    if let Some(w) = &window {
+        query.push(("date_since", w.since.clone()));
+        query.push(("date_until", w.until.clone()));
+    }
+    query.push(("fields", fields.join(",")));
+    if let Some(limit) = req.limit {
+        query.push(("limit", limit.to_string()));
+    }
+    if req.by == DateBy::Receive {
+        query.push(("date_dimension", "receive".to_string()));
+    }
+    for (key, value) in &req.wheres {
+        query.push((key.as_str(), value.clone()));
+    }
+    if req.allow_partial {
+        query.push(("skip_unavailable_shards", "true".to_string()));
+    }
+    let path = format!("/logs/v1/export/{}.{}", req.table, req.format.ext());
+
+    let mut pacer = Pacer::new();
+    let mut polls = 0;
+    loop {
+        let mut headers = vec![("Accept", "*/*".to_string())];
+        // A past window reuses the last file the server built (no header at all).
+        if polls == 0 && req.fresh {
+            headers.push(("Cache-Control", "no-cache".to_string()));
+        } else if rolling {
+            headers.push(("Cache-Control", MAX_AGE.to_string()));
+        }
+        let pending = match client.get_raw(&path, &query, &headers) {
+            Err(e) if e.kind == ErrorKind::Network => Pending::Network(e.message),
+            Err(e) => return Err(e),
+            Ok(mut response) => match response.status {
+                200 => {
+                    let shards_unavailable =
+                        response.header("Shards-Unavailable").map(str::to_string);
+                    let prepared_in = pacer.elapsed();
+                    let count = match req.format {
+                        Format::Csv => Count::CsvRows,
+                        Format::Json => Count::JsonRows,
+                    };
+                    let written = write_stream(&mut response.body(), &out, count).map_err(|e| {
+                        if e.kind == ErrorKind::Network {
+                            e.with_hint(CUT_HINT)
+                        } else {
+                            e
+                        }
+                    })?;
+                    return Ok(ExportResult {
+                        path: match out {
+                            Output::File(p) => Some(p),
+                            Output::Stdout => None,
+                        },
+                        rows: written.rows,
+                        bytes: written.bytes,
+                        prepared_in,
+                        shards_unavailable,
+                        window: window.map(|w| (w.since, w.until)),
+                        closed_early: written.closed_early,
+                    });
+                }
+                202 => Pending::Preparing,
+                420 | 429 => Pending::Queue(response.status),
+                500..=599 => Pending::Server(response.status),
+                status @ (401 | 403) => {
+                    return Err(AppError::token(format!(
+                        "HTTP {status}: {}",
+                        excerpt(&client.error_message(&mut response))
+                    ))
+                    .with_hint("appmetrica-cli-rs auth status"));
+                }
+                status => {
+                    let message = client.error_message(&mut response);
+                    let error = AppError::api(format!("HTTP {status}: {}", excerpt(&message)));
+                    return Err(match field_hint(status, &message, req, &fields) {
+                        Some(hint) => error.with_hint(hint),
+                        None => error,
+                    });
+                }
+            },
+        };
+        polls += 1;
+        let remaining = req.wait.saturating_sub(pacer.elapsed());
+        if remaining.is_zero() {
+            return Err(pending.error(req, window.as_ref(), polls));
+        }
+        if progress {
+            eprintln!("{}", pending.progress(pacer.elapsed()));
+        }
+        pacer.sleep(BACKOFF[(polls - 1).min(BACKOFF.len() - 1)].min(remaining));
+    }
+}
+
+/// Why the export is not written yet.
+enum Pending {
+    Preparing,
+    Queue(u16),
+    Server(u16),
+    Network(String),
+}
+
+impl Pending {
+    fn progress(&self, elapsed: Duration) -> String {
+        let secs = elapsed.as_secs();
+        match self {
+            Pending::Preparing => format!("logs: preparing… {secs}s"),
+            Pending::Queue(status) => {
+                format!(
+                    "logs: HTTP {status}, the queue of 3 exports per app is full; waiting… {secs}s"
+                )
+            }
+            Pending::Server(status) => format!("logs: HTTP {status}; retrying… {secs}s"),
+            Pending::Network(_) => format!("logs: network error; retrying… {secs}s"),
+        }
+    }
+
+    fn error(self, req: &ExportReq, window: Option<&Window>, polls: usize) -> AppError {
+        let waited = format!("{}s", req.wait.as_secs());
+        match self {
+            Pending::Preparing => {
+                let mut hint = format!("still preparing — {RERUN_HINT}");
+                if let Some(w) = window.filter(|w| w.relative) {
+                    hint.push_str(&format!(
+                        " (or pin the window: --from \"{}\" --to \"{}\")",
+                        w.since, w.until
+                    ));
+                }
+                AppError::preparing(format!("the export is not ready after {waited}"))
+                    .with_hint(hint)
+            }
+            Pending::Queue(status) => AppError::quota(format!(
+                "HTTP {status}: the queue of 3 Logs exports per app is full (waited {waited})"
+            ))
+            .with_hint(format!(
+                "see the queued exports: appmetrica-cli-rs logs queue --app {}; then {RERUN_HINT}",
+                req.app
+            )),
+            Pending::Server(status) => {
+                AppError::network(format!("HTTP {status} after {polls} attempts"))
+                    .with_hint(RERUN_HINT)
+            }
+            Pending::Network(message) => AppError::network(message).with_hint(RERUN_HINT),
+        }
+    }
+}
+
+/// Wall time, except under the test-only `APPMETRICA_TEST_FAST_POLL=1`: each sleep lasts a
+/// thousandth (seconds become milliseconds) and time is the sum of the scheduled sleeps, so tests
+/// run the real schedule quickly and deterministically.
+struct Pacer {
+    start: Instant,
+    fast: bool,
+    slept: Duration,
+}
+
+impl Pacer {
+    fn new() -> Pacer {
+        Pacer {
+            start: Instant::now(),
+            fast: std::env::var_os("APPMETRICA_TEST_FAST_POLL").is_some_and(|v| v == "1"),
+            slept: Duration::ZERO,
+        }
+    }
+
+    fn elapsed(&self) -> Duration {
+        if self.fast {
+            self.slept
+        } else {
+            self.start.elapsed()
+        }
+    }
+
+    fn sleep(&mut self, d: Duration) {
+        self.slept += d;
+        std::thread::sleep(if self.fast { d / 1000 } else { d });
+    }
+}
+
+/// Which request parameters a table takes (Logs API reference, one page per table).
+struct Rules {
+    /// `date_since`/`date_until` (required); `push_tokens` has none.
+    dates: bool,
+    /// `date_dimension`; `postbacks` has none.
+    date_dimension: bool,
+    /// Extra documented parameters, sent through `--where` without a field warning.
+    params: &'static [&'static str],
+}
+
+/// An unknown table is a usage error listing the tables.
+pub fn check_table(table: &str) -> Result<(), AppError> {
+    if catalog::logs_fields(table).is_empty() {
+        return Err(AppError::usage(format!("unknown Logs table `{table}`"))
+            .with_hint(format!("tables: {}", catalog::logs_tables().join(", "))));
+    }
+    Ok(())
+}
+
+fn rules(table: &str) -> Result<Rules, AppError> {
+    check_table(table)?;
+    Ok(Rules {
+        dates: table != "push_tokens",
+        date_dimension: table != "postbacks",
+        params: if table == "profiles_v2" {
+            &["version", "update_timestamp"]
+        } else {
+            &[]
+        },
+    })
+}
+
+/// The requested fields, or the table's preset for `default` / none.
+fn fields(req: &ExportReq) -> Vec<String> {
+    let given: Vec<&str> = req
+        .fields
+        .iter()
+        .map(|f| f.trim())
+        .filter(|f| !f.is_empty())
+        .collect();
+    if given.is_empty() || given == ["default"] {
+        catalog::logs_fields(&req.table)
+            .into_iter()
+            .filter(|f| f.in_default)
+            .map(|f| f.field.to_string())
+            .collect()
+    } else {
+        given.into_iter().map(str::to_string).collect()
+    }
+}
+
+/// Flag combinations the table or the API does not take; all before any request.
+fn check(req: &ExportReq, rules: &Rules) -> Result<(), AppError> {
+    let table = &req.table;
+    if !rules.dates && (req.from.is_some() || req.to.is_some()) {
+        return Err(AppError::usage(format!(
+            "`{table}` takes no --from/--to (the API has no date window for it)"
+        ))
+        .with_hint(format!(
+            "appmetrica-cli-rs logs {table} --app {} -o {table}.csv",
+            req.app
+        )));
+    }
+    if rules.dates && req.from.is_none() {
+        return Err(
+            AppError::usage(format!("`logs {table}` needs --from")).with_hint(format!(
+                "appmetrica-cli-rs logs {table} --app {} --from yesterday --to yesterday -o {table}.csv",
+                req.app
+            )),
+        );
+    }
+    if !rules.date_dimension && req.by == DateBy::Receive {
+        return Err(AppError::usage(format!(
+            "`{table}` takes no --by receive (the API has no date_dimension for it)"
+        )));
+    }
+    for (key, _) in &req.wheres {
+        if let Some((_, flag)) = RESERVED.iter().find(|(name, _)| name == key) {
+            return Err(AppError::usage(format!(
+                "--where {key}=…: `{key}` is a request parameter, not a field filter"
+            ))
+            .with_hint(format!("use {flag}")));
+        }
+    }
+    Ok(())
+}
+
+/// A warning per requested field or `--where` key the table's catalog does not list, and one for
+/// several `--where` filters. The request still goes out.
+fn warnings(req: &ExportReq, fields: &[String]) -> Vec<String> {
+    let known = catalog::logs_fields(&req.table);
+    // `profiles_v2` takes any profile attribute as a field.
+    let any_name = known.iter().any(|f| f.field.starts_with('<'));
+    let params = rules(&req.table).map_or(&[][..], |r| r.params);
+    let mut names: Vec<&str> = fields.iter().map(String::as_str).collect();
+    names.extend(
+        req.wheres
+            .iter()
+            .map(|(k, _)| k.as_str())
+            .filter(|k| !params.contains(k)),
+    );
+    let mut seen = Vec::new();
+    let mut out = Vec::new();
+    for name in names {
+        if any_name || seen.contains(&name) || known.iter().any(|f| f.field == name) {
+            continue;
+        }
+        seen.push(name);
+        out.push(match catalog::nearest_logs_field(&req.table, name) {
+            Some(near) => format!("warning: {name} is not in the catalog; nearest: {near}"),
+            None => format!("warning: {name} is not in the catalog"),
+        });
+    }
+    if req.wheres.len() > 1 {
+        out.push("warning: multiple --where filters are not verified to combine".to_string());
+    }
+    out
+}
+
+/// For an HTTP 400 whose text names a requested field the catalog does not know: its nearest.
+fn field_hint(status: u16, message: &str, req: &ExportReq, fields: &[String]) -> Option<String> {
+    if status != 400 {
+        return None;
+    }
+    let known = catalog::logs_fields(&req.table);
+    fields
+        .iter()
+        .map(String::as_str)
+        .chain(req.wheres.iter().map(|(k, _)| k.as_str()))
+        .filter(|name| !known.iter().any(|f| f.field == *name) && message.contains(name))
+        .find_map(|name| catalog::nearest_logs_field(&req.table, name))
+        .map(|near| format!("nearest: {near}"))
+}
+
+/// Control characters escaped, so a pasted argument cannot drive the terminal.
+fn printable(s: &str) -> String {
+    s.chars()
+        .flat_map(|c| {
+            let escaped: Vec<char> = if c.is_control() {
+                c.escape_default().collect()
+            } else {
+                vec![c]
+            };
+            escaped
+        })
+        .collect()
+}
+
+/// `-o FILE` is checked before the first request: a file name in an existing directory.
+pub fn check_output(out: &Output) -> Result<(), AppError> {
+    let Output::File(path) = out else {
+        return Ok(());
+    };
+    if path.is_dir() || path.file_name().is_none() {
+        return Err(
+            AppError::usage(format!("-o {} is not a file path", path.display()))
+                .with_hint("pass a file name, e.g. -o events.csv, or -o - for stdout"),
+        );
+    }
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    if !parent.is_dir() {
+        return Err(AppError::usage(format!(
+            "-o {}: directory {} does not exist",
+            path.display(),
+            parent.display()
+        )));
+    }
+    Ok(())
+}
+
+/// A resolved date window.
+struct Window {
+    since: String,
+    until: String,
+    /// The end came from `now`/`today` (a rolling window).
+    rolling: bool,
+    /// Some date was relative, so a re-run later may resolve to another window.
+    relative: bool,
+}
+
+fn window(client: &Client, req: &ExportReq, rules: &Rules) -> Result<Option<Window>, AppError> {
+    let (Some(from), true) = (req.from.as_deref(), rules.dates) else {
+        return Ok(None);
+    };
+    let to = req.to.as_deref().unwrap_or("now");
+    let (start, end) = (parse_when(from, "--from")?, parse_when(to, "--to")?);
+    let relative = !matches!(start, When::At(..)) || !matches!(end, When::At(..));
+    let offset = if relative {
+        app_offset(client, req.app)?
+    } else {
+        0
+    };
+    let (since, until) = resolve_window(from, to, offset, now())?;
+    Ok(Some(Window {
+        since,
+        until,
+        rolling: matches!(end, When::Today | When::Now),
+        relative,
+    }))
+}
+
+/// "Now": the clock, or the test-only `APPMETRICA_TEST_NOW` (RFC 3339) for the integration tests.
+fn now() -> DateTime<Utc> {
+    std::env::var("APPMETRICA_TEST_NOW")
+        .ok()
+        .and_then(|v| DateTime::parse_from_rfc3339(&v).ok())
+        .map_or_else(Utc::now, |t| t.with_timezone(&Utc))
+}
+
+/// The app's `time_zone_offset` (seconds east of UTC, per the Management API reference).
+fn app_offset(client: &Client, app: u64) -> Result<i32, AppError> {
+    let body = client.get_json(&mgmt::app_path(app), &[])?;
+    body.pointer("/application/time_zone_offset")
+        .and_then(Value::as_i64)
+        .and_then(|v| i32::try_from(v).ok())
+        .ok_or_else(|| {
+            AppError::network(
+                "unexpected response (no `application.time_zone_offset` in the app body)",
+            )
+        })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum When {
+    /// An absolute value; `true` when a time was given.
+    At(NaiveDateTime, bool),
+    Today,
+    Yesterday,
+    DaysAgo(u64),
+    Now,
+}
+
+fn parse_when(s: &str, flag: &str) -> Result<When, AppError> {
+    let s = s.trim();
+    let when = match s {
+        "today" => Some(When::Today),
+        "yesterday" => Some(When::Yesterday),
+        "now" if flag == "--to" => Some(When::Now),
+        _ => {
+            if let Some(n) = s.strip_suffix("daysAgo") {
+                n.parse().ok().map(When::DaysAgo)
+            } else if let Ok(date) = NaiveDate::parse_from_str(s, "%Y-%m-%d") {
+                Some(When::At(date.and_time(NaiveTime::MIN), false))
+            } else {
+                NaiveDateTime::parse_from_str(s, TIME_FORMAT)
+                    .ok()
+                    .map(|dt| When::At(dt, true))
+            }
+        }
+    };
+    when.ok_or_else(|| {
+        let now = if flag == "--to" { ", now" } else { "" };
+        AppError::usage(format!(
+            "{flag} `{s}`: expected YYYY-MM-DD, \"YYYY-MM-DD HH:MM:SS\", today, yesterday, NdaysAgo{now}"
+        ))
+        .with_hint("appmetrica-cli-rs guide logs")
+    })
+}
+
+/// The `(date_since, date_until)` sent to the Logs API, in the app's time zone (`tz_offset_secs`
+/// east of UTC). A date alone spans the whole day; a date and time is sent as given; `today`,
+/// `yesterday` and `NdaysAgo` are days of the app's calendar. An end of `now` or `today` is the
+/// app-local `now` rounded down to 10 minutes, so a re-run within those minutes asks for the
+/// same window (and the server's file is reused).
+pub fn resolve_window(
+    from: &str,
+    to: &str,
+    tz_offset_secs: i32,
+    now: DateTime<Utc>,
+) -> Result<(String, String), AppError> {
+    let local = now.naive_utc() + TimeDelta::seconds(tz_offset_secs.into());
+    let today = local.date();
+    let day = |n: u64| {
+        today
+            .checked_sub_days(Days::new(n))
+            .ok_or_else(|| AppError::usage(format!("{n}daysAgo is out of range")))
+    };
+    let end_of = |d: NaiveDate| {
+        d.and_hms_opt(23, 59, 59)
+            .unwrap_or(d.and_time(NaiveTime::MIN))
+    };
+    let floor = local
+        .with_minute(local.minute() / 10 * 10)
+        .and_then(|t| t.with_second(0))
+        .and_then(|t| t.with_nanosecond(0))
+        .unwrap_or(local);
+    let since = match parse_when(from, "--from")? {
+        When::At(dt, _) => dt,
+        When::Today => today.and_time(NaiveTime::MIN),
+        When::Yesterday => day(1)?.and_time(NaiveTime::MIN),
+        When::DaysAgo(n) => day(n)?.and_time(NaiveTime::MIN),
+        When::Now => return Err(AppError::usage("--from cannot be now")),
+    };
+    let until = match parse_when(to, "--to")? {
+        When::At(dt, true) => dt,
+        When::At(dt, false) => end_of(dt.date()),
+        When::Today | When::Now => floor,
+        When::Yesterday => end_of(day(1)?),
+        When::DaysAgo(n) => end_of(day(n)?),
+    };
+    let (since, until) = (
+        since.format(TIME_FORMAT).to_string(),
+        until.format(TIME_FORMAT).to_string(),
+    );
+    if since > until {
+        return Err(AppError::usage(format!(
+            "empty window: --from resolves to {since}, after --to {until} (app time zone)"
+        )));
+    }
+    Ok((since, until))
+}
+
+/// `--wait`: `90s`, `30m`, `2h` or plain seconds.
+pub fn parse_wait(s: &str) -> Result<Duration, String> {
+    let s = s.trim();
+    let (number, unit) = match s.char_indices().last() {
+        Some((i, c)) if c.is_ascii_alphabetic() => (&s[..i], c),
+        _ => (s, 's'),
+    };
+    let scale = match unit {
+        's' => 1,
+        'm' => 60,
+        'h' => 3600,
+        _ => 0,
+    };
+    match number.parse::<u64>() {
+        Ok(n) if scale > 0 => n
+            .checked_mul(scale)
+            .map(Duration::from_secs)
+            .ok_or_else(|| format!("`{s}` is too long")),
+        _ => Err(format!("expected e.g. 90s, 30m, 2h or seconds, got `{s}`")),
+    }
+}
+
+/// Streams `body` into `out` and counts rows on the way, in flat memory. A file is written as
+/// `<FILE>.part` and renamed over `<FILE>` only when complete; on any error the `.part` is
+/// removed and an existing `<FILE>` stays untouched. A body read error (a cut body) is a network
+/// error; a local write error is a usage error. On stdout a closed pipe ends the stream quietly
+/// (`closed_early`).
+pub fn write_stream(body: &mut dyn Read, out: &Output, count: Count) -> Result<Written, AppError> {
+    match out {
+        Output::Stdout => {
+            let stdout = io::stdout();
+            let mut sink = BufWriter::new(stdout.lock());
+            let result = tee_count(body, &mut sink, count)
+                .and_then(|w| sink.flush().map(|()| w).map_err(Fail::Write));
+            match result {
+                Ok(written) => Ok(written),
+                Err(Fail::Write(e)) if e.kind() == io::ErrorKind::BrokenPipe => {
+                    // Nothing more can be written; drop what is still buffered.
+                    let _ = sink.into_parts();
+                    Ok(Written {
+                        bytes: 0,
+                        rows: 0,
+                        closed_early: true,
+                    })
+                }
+                Err(fail) => Err(fail.error(Path::new("stdout"))),
+            }
+        }
+        Output::File(path) => {
+            let part = part_path(path);
+            let mut guard = PartGuard(Some(part.clone()));
+            let file = File::create(&part).map_err(|e| write_error(&part, &e))?;
+            let mut sink = BufWriter::new(file);
+            let written = tee_count(body, &mut sink, count).map_err(|f| f.error(&part))?;
+            let file = sink
+                .into_inner()
+                .map_err(|e| write_error(&part, e.error()))?;
+            file.sync_all().map_err(|e| write_error(&part, &e))?;
+            drop(file);
+            fs::rename(&part, path).map_err(|e| write_error(path, &e))?;
+            guard.0 = None;
+            Ok(written)
+        }
+    }
+}
+
+fn part_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".part");
+    PathBuf::from(name)
+}
+
+/// Removes the `.part` file unless the write completed.
+struct PartGuard(Option<PathBuf>);
+
+impl Drop for PartGuard {
+    fn drop(&mut self) {
+        if let Some(part) = &self.0 {
+            let _ = fs::remove_file(part);
+        }
+    }
+}
+
+fn write_error(path: &Path, e: &io::Error) -> AppError {
+    AppError::usage(format!("cannot write {}: {}", path.display(), e.kind()))
+}
+
+enum Fail {
+    Read(io::Error),
+    Write(io::Error),
+    /// The body is not the expected JSON.
+    Shape(String),
+}
+
+impl Fail {
+    fn error(self, path: &Path) -> AppError {
+        match self {
+            Fail::Read(e) => AppError::network(format!("the export body was cut: {e}")),
+            Fail::Write(e) => write_error(path, &e),
+            Fail::Shape(e) => AppError::network(format!(
+                "unexpected response (the export is not the expected JSON: {e})"
+            )),
+        }
+    }
+}
+
+/// Passes every byte read from `inner` on to `out` and counts them; remembers a write failure.
+struct Tee<'a> {
+    inner: &'a mut dyn Read,
+    out: &'a mut dyn Write,
+    bytes: u64,
+    write_error: Option<io::Error>,
+}
+
+impl Read for Tee<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        if let Err(e) = self.out.write_all(&buf[..n]) {
+            let kind = e.kind();
+            self.write_error = Some(e);
+            return Err(io::Error::new(kind, "output write failed"));
+        }
+        self.bytes += n as u64;
+        Ok(n)
+    }
+}
+
+fn tee_count(body: &mut dyn Read, out: &mut dyn Write, count: Count) -> Result<Written, Fail> {
+    let mut tee = Tee {
+        inner: body,
+        out,
+        bytes: 0,
+        write_error: None,
+    };
+    let counted = match count {
+        Count::Nothing => Ok(0),
+        Count::CsvRows => {
+            let mut reader = csv::ReaderBuilder::new()
+                .flexible(true)
+                .from_reader(&mut tee);
+            let mut record = csv::ByteRecord::new();
+            let mut rows = 0;
+            loop {
+                match reader.read_byte_record(&mut record) {
+                    Ok(true) => rows += 1,
+                    Ok(false) => break Ok(rows),
+                    Err(e) => match e.into_kind() {
+                        csv::ErrorKind::Io(e) => break Err(Fail::Read(e)),
+                        other => break Err(Fail::Shape(format!("{other:?}"))),
+                    },
+                }
+            }
+        }
+        Count::JsonRows => {
+            let mut de = serde_json::Deserializer::from_reader(BufReader::new(&mut tee));
+            JsonRows::deserialize(&mut de)
+                .and_then(|rows| de.end().map(|()| rows.0))
+                .map_err(|e| match e.io_error_kind() {
+                    Some(kind) => Fail::Read(io::Error::new(kind, e.to_string())),
+                    None => Fail::Shape(e.to_string()),
+                })
+        }
+    };
+    let rows = match counted {
+        Ok(rows) => io::copy(&mut tee, &mut io::sink())
+            .map(|_| rows)
+            .map_err(Fail::Read),
+        Err(fail) => Err(fail),
+    };
+    // A failed write surfaces as a read error of the tee; report it as what it is.
+    if let Some(e) = tee.write_error.take() {
+        return Err(Fail::Write(e));
+    }
+    rows.map(|rows| Written {
+        bytes: tee.bytes,
+        rows,
+        closed_early: false,
+    })
+}
+
+/// Rows of a JSON export: the elements of the top-level `data` array (or of a top-level array),
+/// each skipped as `IgnoredAny`, so memory stays flat.
+struct JsonRows(u64);
+
+impl<'de> Deserialize<'de> for JsonRows {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Top;
+        impl<'de> Visitor<'de> for Top {
+            type Value = JsonRows;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("an object with a `data` array")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<JsonRows, A::Error> {
+                let mut rows = 0;
+                while let Some(key) = map.next_key::<String>()? {
+                    if key == "data" {
+                        rows = map.next_value::<RowList>()?.0;
+                    } else {
+                        map.next_value::<IgnoredAny>()?;
+                    }
+                }
+                Ok(JsonRows(rows))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<JsonRows, A::Error> {
+                RowList::count(seq).map(|n| JsonRows(n.0))
+            }
+        }
+        d.deserialize_any(Top)
+    }
+}
+
+struct RowList(u64);
+
+impl RowList {
+    fn count<'de, A: SeqAccess<'de>>(mut seq: A) -> Result<RowList, A::Error> {
+        let mut n = 0;
+        while seq.next_element::<IgnoredAny>()?.is_some() {
+            n += 1;
+        }
+        Ok(RowList(n))
+    }
+}
+
+impl<'de> Deserialize<'de> for RowList {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Rows;
+        impl<'de> Visitor<'de> for Rows {
+            type Value = RowList;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("an array of rows")
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<RowList, A::Error> {
+                RowList::count(seq)
+            }
+        }
+        d.deserialize_seq(Rows)
+    }
+}
+
+/// The header and first `n` rows of a CSV export as a table; cells longer than 200 chars are cut
+/// (ending in `…`).
+pub fn head(path: &Path, n: usize) -> Result<Table, AppError> {
+    let read_error =
+        |e: csv::Error| AppError::usage(format!("cannot read {}: {e}", path.display()));
+    let mut reader = csv::ReaderBuilder::new()
+        .flexible(true)
+        .from_path(path)
+        .map_err(read_error)?;
+    let cell = |bytes: &[u8]| {
+        let text = String::from_utf8_lossy(bytes);
+        if text.chars().count() > HEAD_CELL_CHARS {
+            let cut: String = text.chars().take(HEAD_CELL_CHARS - 1).collect();
+            cut + "…"
+        } else {
+            text.into_owned()
+        }
+    };
+    let columns = reader
+        .byte_headers()
+        .map_err(read_error)?
+        .iter()
+        .map(cell)
+        .collect();
+    let mut rows = Vec::new();
+    for record in reader.byte_records().take(n) {
+        rows.push(
+            record
+                .map_err(read_error)?
+                .iter()
+                .map(|c| Cell::Str(cell(c)))
+                .collect(),
+        );
+    }
+    Ok(Table {
+        columns,
+        rows,
+        ..Table::default()
+    })
+}
+
+fn human_size(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let mut value = bytes as f64 / 1024.0;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    format!("{value:.1} {}", UNITS[unit])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn utc(s: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
+    }
+
+    fn window(from: &str, to: &str, offset: i32, now: &str) -> (String, String) {
+        resolve_window(from, to, offset, utc(now)).unwrap()
+    }
+
+    fn pair(a: &str, b: &str) -> (String, String) {
+        (a.to_string(), b.to_string())
+    }
+
+    #[test]
+    fn resolve_window_rounds_now_to_10_min() {
+        assert_eq!(
+            window("today", "now", 0, "2026-12-19T12:37:15Z"),
+            pair("2026-12-19 00:00:00", "2026-12-19 12:30:00")
+        );
+        assert_eq!(
+            window("today", "today", 0, "2026-12-19T12:30:00Z"),
+            pair("2026-12-19 00:00:00", "2026-12-19 12:30:00")
+        );
+    }
+
+    #[test]
+    fn resolve_window_absolute_forms() {
+        assert_eq!(
+            window("2026-12-01", "2026-12-07", 10_800, "2026-12-19T12:00:00Z"),
+            pair("2026-12-01 00:00:00", "2026-12-07 23:59:59")
+        );
+        assert_eq!(
+            window(
+                "2026-12-01 06:00:00",
+                "2026-12-01 07:15:30",
+                0,
+                "2026-12-19T12:00:00Z"
+            ),
+            pair("2026-12-01 06:00:00", "2026-12-01 07:15:30")
+        );
+    }
+
+    #[test]
+    fn resolve_window_relative_with_offset() {
+        // UTC 22:37 is 01:37 on the next day at +03:00: the app's calendar decides.
+        assert_eq!(
+            window("2daysAgo", "now", 10_800, "2026-12-19T22:37:15Z"),
+            pair("2026-12-18 00:00:00", "2026-12-20 01:30:00")
+        );
+        assert_eq!(
+            window("yesterday", "yesterday", 10_800, "2026-12-19T22:37:15Z"),
+            pair("2026-12-19 00:00:00", "2026-12-19 23:59:59")
+        );
+        // UTC 03:05 is 22:05 the day before at -05:00.
+        assert_eq!(
+            window("today", "now", -18_000, "2026-12-19T03:05:59Z"),
+            pair("2026-12-18 00:00:00", "2026-12-18 22:00:00")
+        );
+        assert_eq!(
+            window("1daysAgo", "1daysAgo", -18_000, "2026-12-19T03:05:59Z"),
+            pair("2026-12-17 00:00:00", "2026-12-17 23:59:59")
+        );
+    }
+
+    #[test]
+    fn resolve_window_rejects_bad_input() {
+        let now = utc("2026-12-19T00:05:00Z");
+        let err = |from: &str, to: &str| resolve_window(from, to, 0, now).unwrap_err();
+        assert_eq!(err("now", "now").kind, ErrorKind::Usage);
+        assert!(
+            err("2026-13-01", "now")
+                .message
+                .contains("--from `2026-13-01`")
+        );
+        assert!(err("today", "soon").message.contains("NdaysAgo, now"));
+        // A start inside the current 10 minutes is after the rounded end.
+        assert!(
+            err("2026-12-19 00:01:00", "now")
+                .message
+                .starts_with("empty window")
+        );
+        assert_eq!(err("99999999999daysAgo", "now").kind, ErrorKind::Usage);
+    }
+
+    #[test]
+    fn wait_parses_units() {
+        assert_eq!(parse_wait("90s"), Ok(Duration::from_secs(90)));
+        assert_eq!(parse_wait("30m"), Ok(Duration::from_secs(1800)));
+        assert_eq!(parse_wait("2h"), Ok(Duration::from_secs(7200)));
+        assert_eq!(parse_wait("45"), Ok(Duration::from_secs(45)));
+        assert_eq!(parse_wait("0"), Ok(Duration::ZERO));
+        for bad in ["", "s", "1d", "-5s", "1.5m", "m30"] {
+            assert!(parse_wait(bad).is_err(), "{bad}");
+        }
+    }
+
+    fn count(body: &[u8], count: Count) -> Result<Written, Fail> {
+        let mut out = Vec::new();
+        let written = tee_count(&mut &body[..], &mut out, count)?;
+        assert_eq!(out, body, "the output is the body, byte for byte");
+        Ok(written)
+    }
+
+    fn rows(body: &[u8], kind: Count) -> u64 {
+        let written = count(body, kind).ok().unwrap();
+        assert_eq!(written.bytes, body.len() as u64);
+        written.rows
+    }
+
+    #[test]
+    fn csv_rows_count_quoted_newlines_once() {
+        let body = b"a,b\n1,\"x\ny \"\"q\"\"\"\n2,z\n3,\n";
+        assert_eq!(rows(body, Count::CsvRows), 3);
+        assert_eq!(rows(b"", Count::CsvRows), 0);
+        assert_eq!(rows(b"a,b\n", Count::CsvRows), 0);
+    }
+
+    #[test]
+    fn json_rows_counted_streaming() {
+        let body = br#"{"meta":{"x":[1,2]},"data":[{"a":"[{]}\"","b":1},{"a":null},[]],"tail":1}"#;
+        assert_eq!(rows(body, Count::JsonRows), 3);
+        assert_eq!(rows(br#"{"data":[]}"#, Count::JsonRows), 0);
+        assert_eq!(rows(br#"[{"a":1},{"a":2}]"#, Count::JsonRows), 2);
+        assert!(matches!(
+            count(br#"{"data":[{"a":1}"#, Count::JsonRows),
+            Err(Fail::Shape(_))
+        ));
+        assert!(matches!(
+            count(br#"{"data":{}}"#, Count::JsonRows),
+            Err(Fail::Shape(_))
+        ));
+        assert_eq!(rows(b"anything", Count::Nothing), 0);
+    }
+
+    #[test]
+    fn write_failure_is_reported_as_write() {
+        struct Full;
+        impl Write for Full {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::Error::new(io::ErrorKind::StorageFull, "full"))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let result = tee_count(&mut &b"a,b\n1,2\n"[..], &mut Full, Count::CsvRows);
+        assert!(matches!(result, Err(Fail::Write(_))));
+    }
+
+    #[test]
+    fn file_write_is_atomic() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let target = dir.path().join("out.csv");
+        fs::write(&target, "old").unwrap();
+        let out = Output::File(target.clone());
+
+        struct Cut<'a>(&'a [u8]);
+        impl Read for Cut<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                if self.0.is_empty() {
+                    return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "closed"));
+                }
+                let n = self.0.len().min(buf.len()).min(4);
+                buf[..n].copy_from_slice(&self.0[..n]);
+                self.0 = &self.0[n..];
+                Ok(n)
+            }
+        }
+        let err = write_stream(&mut Cut(b"a,b\n1,2\n"), &out, Count::CsvRows).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Network);
+        assert_eq!(fs::read_to_string(&target).unwrap(), "old");
+        assert!(!part_path(&target).exists());
+
+        let written = write_stream(&mut &b"a,b\n1,2\n"[..], &out, Count::CsvRows).unwrap();
+        assert_eq!((written.bytes, written.rows), (8, 1));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "a,b\n1,2\n");
+        assert!(!part_path(&target).exists());
+    }
+
+    #[test]
+    fn output_checked_before_requests() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let file = |p: PathBuf| check_output(&Output::File(p));
+        assert!(file(dir.path().join("a.csv")).is_ok());
+        assert!(file(PathBuf::from("a.csv")).is_ok());
+        assert!(check_output(&Output::Stdout).is_ok());
+        assert!(file(dir.path().to_path_buf()).is_err());
+        assert!(file(dir.path().join("missing").join("a.csv")).is_err());
+        assert!(file(PathBuf::from("")).is_err());
+    }
+
+    #[test]
+    fn summary_has_all_facts() {
+        let result = ExportResult {
+            path: Some(PathBuf::from("events.csv")),
+            rows: 3,
+            bytes: 1536,
+            prepared_in: Duration::from_secs(15),
+            shards_unavailable: None,
+            window: Some(pair("2026-12-01 00:00:00", "2026-12-01 23:59:59")),
+            closed_early: false,
+        };
+        assert_eq!(
+            result.summary(),
+            "events.csv · rows 3 · 1.5 KB · prepared in 15s · shards unavailable: none · \
+             times are app time zone, window 2026-12-01 00:00:00 .. 2026-12-01 23:59:59"
+        );
+        assert_eq!(human_size(10), "10 B");
+        assert_eq!(human_size(5 * 1024 * 1024 * 1024), "5.0 GB");
+    }
+
+    fn req(table: &str) -> ExportReq {
+        ExportReq {
+            app: 1_234_567,
+            table: table.to_string(),
+            fields: vec!["default".to_string()],
+            limit: None,
+            from: Some("2026-12-01".to_string()),
+            to: None,
+            by: DateBy::Create,
+            wheres: vec![],
+            format: Format::Csv,
+            allow_partial: false,
+            fresh: false,
+            wait: Duration::from_secs(90),
+        }
+    }
+
+    #[test]
+    fn per_table_params() {
+        let checked = |r: &ExportReq| check(r, &rules(&r.table).unwrap());
+        assert!(checked(&req("events")).is_ok());
+        // push_tokens has no dates.
+        assert!(checked(&req("push_tokens")).is_err());
+        assert!(
+            checked(&ExportReq {
+                from: None,
+                ..req("push_tokens")
+            })
+            .is_ok()
+        );
+        assert!(
+            checked(&ExportReq {
+                from: None,
+                ..req("events")
+            })
+            .is_err()
+        );
+        // postbacks has no date_dimension.
+        let by_receive = |t: &str| ExportReq {
+            by: DateBy::Receive,
+            ..req(t)
+        };
+        assert!(checked(&by_receive("events")).is_ok());
+        assert!(checked(&by_receive("postbacks")).is_err());
+        assert!(rules("no_such_table").is_err());
+    }
+
+    #[test]
+    fn fields_default_preset_and_warnings() {
+        let preset = fields(&req("events"));
+        assert!(preset.contains(&"appmetrica_device_id".to_string()));
+        assert!(!preset.iter().any(|f| f == "google_aid" || f == "ios_ifa"));
+        let profiles = ExportReq {
+            fields: vec!["my_attribute".to_string()],
+            wheres: vec![("version".to_string(), "2".to_string())],
+            ..req("profiles_v2")
+        };
+        assert!(warnings(&profiles, &fields(&profiles)).is_empty());
+        let events = ExportReq {
+            fields: vec!["event_nme".to_string(), "event_nme".to_string()],
+            wheres: vec![("version".to_string(), "2".to_string())],
+            ..req("events")
+        };
+        assert_eq!(
+            warnings(&events, &fields(&events)),
+            [
+                "warning: event_nme is not in the catalog; nearest: event_name",
+                "warning: version is not in the catalog",
+            ]
+        );
+    }
+}

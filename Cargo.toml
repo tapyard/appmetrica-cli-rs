@@ -11,7 +11,6 @@ keywords = ["appmetrica", "analytics", "cli", "yandex"]
 categories = ["command-line-utilities"]
 
 [dependencies]
-anyhow = "1"
 chrono = "0.4"
 clap = { version = "4", features = ["derive"] }
 csv = "1"

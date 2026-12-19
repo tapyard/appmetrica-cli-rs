@@ -22,7 +22,7 @@ const PROXY_VARS: [&str; 8] = [
 ];
 
 /// The binary with a clean environment: config dirs in `home`, host `host`, the test token,
-/// no proxy and no inherited `APPMETRICA_*` settings.
+/// no proxy and no inherited `APPMETRICA_*` settings (tests that need one set it themselves).
 pub fn cli(host: &str, home: &TempDir) -> Command {
     Command::from_std(std_cli(host, home))
 }
@@ -33,7 +33,13 @@ pub fn std_cli(host: &str, home: &TempDir) -> std::process::Command {
     for var in PROXY_VARS {
         cmd.env_remove(var);
     }
-    for var in ["APPMETRICA_APP", "APPMETRICA_NO_PROXY"] {
+    for var in [
+        "APPMETRICA_APP",
+        "APPMETRICA_NO_PROXY",
+        "APPMETRICA_PUSH_HOST",
+        "APPMETRICA_TEST_FAST_POLL",
+        "APPMETRICA_TEST_NOW",
+    ] {
         cmd.env_remove(var);
     }
     cmd.env("XDG_CONFIG_HOME", home.path())
