@@ -15,6 +15,7 @@ Examples:
   appmetrica-cli-rs catalog cr --grep version
   appmetrica-cli-rs guide filters
   appmetrica-cli-rs logs events --app 1234567 --from yesterday --to yesterday -o events.csv
+  appmetrica-cli-rs crashes --app 1234567 --os ios --version 2.4.0
   appmetrica-cli-rs get /management/v1/application/1234567
   appmetrica-cli-rs get /stat/v1/data --param ids=1234567 --param metrics=ym:ce:allEvents";
 
@@ -161,6 +162,13 @@ Examples:
     /// Logs API: export a table's raw rows to a file, list queued exports, check availability
     #[command(after_help = logs_after_help())]
     Logs(LogsArgs),
+    /// Top crash groups (Reporting) with sample stacks from one Logs export
+    #[command(after_help = "\
+Examples:
+  appmetrica-cli-rs crashes --app 1234567
+  appmetrica-cli-rs crashes --app 1234567 --from 2026-11-24 --to 2026-11-30 --os ios --version 2.4.0 --match ExampleViewController --limit 3
+  appmetrica-cli-rs crashes --app 1234567 --build 240 --groups 10 --stack-lines 15 --json")]
+    Crashes(crate::crashes::CrashArgs),
     /// GET any API path; prints the body after the secrets filter
     #[command(after_help = "\
 Examples:
