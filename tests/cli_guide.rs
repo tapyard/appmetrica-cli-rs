@@ -32,7 +32,7 @@ fn guide(args: &[&str]) -> String {
 fn guide_offline() {
     let whole = guide(&[]);
     let lines = whole.lines().count();
-    assert!((80..=120).contains(&lines), "{lines} lines");
+    assert!((80..=130).contains(&lines), "{lines} lines");
     for topic in [
         "## Filters",
         "## Logs",
@@ -63,13 +63,37 @@ fn guide_topic_filters() {
             "{section}"
         );
         assert_eq!(
-            section.contains("later release"),
+            section.contains("appmetrica-cli-rs-installer.sh"),
             topic == "install",
             "{topic}"
         );
     }
     let logs = guide(&["logs"]);
     assert!(logs.contains("without\n  `--fresh`") && logs.contains("pin the window"));
+}
+
+/// The install lines are the same text in the README, the guide and the skill.
+#[test]
+fn install_lines_shared() {
+    let install = guide(&["install"]);
+    let docs = [
+        ("README.md", include_str!("../README.md")),
+        ("src/guide.md", include_str!("../src/guide.md")),
+        (
+            "skills/appmetrica-cli-rs/SKILL.md",
+            include_str!("../skills/appmetrica-cli-rs/SKILL.md"),
+        ),
+        ("guide install", install.as_str()),
+    ];
+    for line in [
+        "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/tapyard/appmetrica-cli-rs/releases/latest/download/appmetrica-cli-rs-installer.sh | sh",
+        "powershell -ExecutionPolicy Bypass -c \"irm https://github.com/tapyard/appmetrica-cli-rs/releases/latest/download/appmetrica-cli-rs-installer.ps1 | iex\"",
+        "cargo install --git https://github.com/tapyard/appmetrica-cli-rs --tag v0.1.0 --locked",
+    ] {
+        for (name, text) in docs {
+            assert!(text.contains(line), "{name} lacks: {line}");
+        }
+    }
 }
 
 #[test]

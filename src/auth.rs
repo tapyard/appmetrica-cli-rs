@@ -220,10 +220,15 @@ pub fn logout() -> Result<String, AppError> {
 }
 
 pub const LOGIN_HELP: &str = "\
-Interactive login is not available yet. To set up a token by hand:
-  1. Get an OAuth token with the appmetrica:read scope from Yandex OAuth: https://oauth.yandex.ru/
-  2. Pipe it into: appmetrica-cli-rs auth set
-     (or export APPMETRICA_TOKEN in your shell)
+Interactive login is not available in this version. To get a token by hand:
+  1. Create your own OAuth app at https://oauth.yandex.ru/client/new
+     with the appmetrica:read permission and the redirect URI
+     https://oauth.yandex.ru/verification_code
+  2. Open https://oauth.yandex.ru/authorize?response_type=token&client_id=<your client id>
+     in a browser, allow access and copy the token.
+  3. Run: appmetrica-cli-rs auth set
+     and paste the token (read from stdin), or export APPMETRICA_TOKEN.
+Never put the token on a command line.
 ";
 
 #[cfg(test)]
