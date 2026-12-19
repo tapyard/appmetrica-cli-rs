@@ -315,8 +315,8 @@ fn auth_set_replaces_symlink_and_tightens_dir() {
     assert!(!dir.join("token.json.tmp").exists());
 }
 
-/// A token is URL-safe text of 8 or more characters, not a plain number. Anything else is
-/// rejected where a token is needed, and its value is never printed.
+/// A token is 8 or more of `A-Z a-z 0-9 . _ ~ -` and not a number. Anything else is rejected
+/// from every source (environment, file, `auth set`), and its value is never printed.
 #[test]
 fn token_of_another_shape_is_rejected() {
     let home = TempDir::new().unwrap();
@@ -328,9 +328,19 @@ fn token_of_another_shape_is_rejected() {
         "dummy\\en-secret",
         "tok,en-secret",
         "tok:en-secret",
+        // Reserved in URLs: they would be percent-encoded there.
+        "tok+en-secret",
+        "tok/en-secret",
+        "tok=en-secret",
+        "tok%2Ben-secret",
         "sh0rt-x",
-        "1234567890",
+        // JSON numbers, and pieces of one.
+        "12345678",
+        "1234.5678",
+        "1e100000",
         "-1.5e+300",
+        "01234567",
+        "1234567e",
         "null",
     ] {
         let out = cli(&fake.url(), &home)
@@ -364,33 +374,60 @@ fn token_of_another_shape_is_rejected() {
             !stderr.contains("en-secret") && !stderr.contains(bad),
             "{stderr}"
         );
-    }
-    assert!(!config_dir(&home).join("token.json").exists());
+        assert!(!config_dir(&home).join("token.json").exists());
 
-    // Every character of the accepted set, at the shortest length.
-    for good in ["Az09._~+", "/=-x1234", "ci-dummy-token", "12345678e9x"] {
+        // The same value in the token file.
+        let path = write_token_file(&home, &json!({ "access_token": bad }));
+        let out = cli(&fake.url(), &home)
+            .env_remove("APPMETRICA_TOKEN")
+            .args(["get", "/management/v1/applications"])
+            .assert()
+            .code(3);
+        let stderr = text(&out.get_output().stderr);
+        assert!(
+            stderr.starts_with("error: token: the token in ")
+                && stderr.contains("token.json is not a valid token\nhint: ")
+                && stderr.ends_with("; run: appmetrica-cli-rs auth set\n"),
+            "{stderr}"
+        );
+        assert!(
+            !stderr.contains("en-secret") && !stderr.contains(bad),
+            "{stderr}"
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+    assert!(fake.requests().is_empty());
+
+    // Every character of the accepted set at the shortest length; number characters that
+    // make neither a number nor a piece of one.
+    for good in [
+        "Az09._~-",
+        "ci-dummy-token",
+        "e1234567",
+        "1e2e3456",
+        "1.2.3.4.5",
+    ] {
         cli(&fake.url(), &home)
             .env_remove("APPMETRICA_TOKEN")
             .args(["auth", "set"])
             .write_stdin(format!("{good}\n"))
             .assert()
             .success();
+        let fake = Fake::start(vec![ok_apps(), ok_apps()]);
+        for from_env in [false, true] {
+            let mut cmd = cli(&fake.url(), &home);
+            if from_env {
+                cmd.env("APPMETRICA_TOKEN", good);
+            } else {
+                cmd.env_remove("APPMETRICA_TOKEN");
+            }
+            cmd.args(["apps"]).assert().success();
+        }
+        assert_eq!(
+            fake.requests()[0].header("authorization"),
+            Some(format!("OAuth {good}").as_str())
+        );
     }
-    std::fs::remove_file(config_dir(&home).join("token.json")).unwrap();
-
-    write_token_file(&home, &json!({"access_token": "file tok-secret"}));
-    let out = cli(&fake.url(), &home)
-        .env_remove("APPMETRICA_TOKEN")
-        .args(["get", "/management/v1/applications"])
-        .assert()
-        .code(3);
-    let stderr = text(&out.get_output().stderr);
-    assert!(
-        stderr.contains("; run: appmetrica-cli-rs auth set\n"),
-        "{stderr}"
-    );
-    assert!(!stderr.contains("tok-secret"), "{stderr}");
-    assert!(fake.requests().is_empty());
 }
 
 #[test]
